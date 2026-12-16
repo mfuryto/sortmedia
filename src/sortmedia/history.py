@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import fcntl
 import hashlib
 import json
+import os
 from pathlib import Path
+import stat
+import tempfile
+from typing import Callable
 import uuid
 
-from .fileops import move_no_replace
+from .fileops import move_no_replace, sync_directory
 
 
 def file_sha256(path: Path) -> str:
@@ -17,93 +22,301 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _identity(path: Path) -> list[int]:
+    info = path.lstat()
+    return [info.st_dev, info.st_ino]
+
+
+def _save_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, name = tempfile.mkstemp(prefix=f".{path.stem}-", suffix=".tmp", dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(json.dumps(data, indent=2) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.replace(path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _lock(path: Path):
+    stream = path.with_suffix(".lock").open("a")
+    try:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as error:
+        stream.close()
+        raise ValueError("Run is active or another undo is in progress") from error
+    return stream
+
+
 class RunJournal:
     def __init__(self, state_root: Path, operation: str) -> None:
         self.state_root = state_root
         self.history_dir = state_root / "history"
+        self.history_dir.mkdir(parents=True, exist_ok=True)
+        sync_directory(self.history_dir.parent)
+        sync_directory(self.history_dir.parent.parent)
         self.run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
         self.path = self.history_dir / f"{self.run_id}.json"
-        self.data: dict[str, object] = {
-            "run_id": self.run_id,
-            "started_at": datetime.now(timezone.utc).isoformat(),
-            "operation": operation,
-            "status": "running",
-            "entries": [],
+        self._lock_stream = _lock(self.path)
+        self.data = {
+            "schema_version": 2, "run_id": self.run_id, "started_at": _now(),
+            "operation": operation, "status": "running", "entries": [],
         }
-        self._save()
+        try:
+            self._save()
+        except BaseException:
+            self.close()
+            raise
 
     def _save(self) -> None:
-        self.history_dir.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".json.tmp")
-        temporary.write_text(json.dumps(self.data, indent=2) + "\n", encoding="utf-8")
-        temporary.replace(self.path)
+        _save_json(self.path, self.data)
+
+    def perform(self, operation: str, source: Path, destination: Path, digest: str, action: Callable) -> None:
+        """Persist intent and publication identity before changing file names."""
+        entry = {
+            "operation": operation, "source": str(source.absolute()),
+            "destination": str(destination.absolute()), "sha256": digest,
+            "source_identity": _identity(source), "state": "pending",
+        }
+        self.data["entries"].append(entry)
+        self._save()
+
+        def publishing(path: Path) -> None:
+            # The published inode is known before rename, even for cross-device copies.
+            entry["destination_identity"] = _identity(path)
+            entry["publication_path"] = str(path.absolute())
+            self._save()
+
+        action(source, destination, before_publish=publishing)
+        entry["state"] = "applied"
+        self._save()
 
     def add(self, operation: str, source: Path, destination: Path, digest: str) -> None:
-        entries = self.data["entries"]
-        assert isinstance(entries, list)
-        entries.append({
-            "operation": operation,
-            "source": str(source.resolve()),
-            "destination": str(destination.resolve()),
-            "sha256": digest,
+        """Compatibility helper for already-completed operations."""
+        self.data["entries"].append({
+            "operation": operation, "source": str(source.absolute()),
+            "destination": str(destination.absolute()), "sha256": digest,
+            "state": "applied", "destination_identity": _identity(destination),
         })
         self._save()
 
+    def rollback_since(self, start: int) -> None:
+        _reverse_entries(self.data, self.path, list(range(start, len(self.data["entries"]))))
+
     def finish(self, status: str = "complete") -> None:
         self.data["status"] = status
-        self.data["finished_at"] = datetime.now(timezone.utc).isoformat()
-        self._save()
-
-
-def list_runs(state_root: Path) -> list[dict[str, object]]:
-    history_dir = state_root / "history"
-    runs = []
-    for path in sorted(history_dir.glob("*.json"), reverse=True):
+        self.data["finished_at"] = _now()
         try:
-            runs.append(json.loads(path.read_text(encoding="utf-8")))
+            self._save()
+        finally:
+            self.close()
+
+    def close(self) -> None:
+        if self._lock_stream is not None:
+            self._lock_stream.close()
+            self._lock_stream = None
+
+    def __del__(self) -> None:
+        if getattr(self, "_lock_stream", None) is not None:
+            self.close()
+
+
+def list_runs(state_root: Path) -> list[dict]:
+    runs = []
+    for path in sorted((state_root / "history").glob("*.json"), reverse=True):
+        try:
+            run = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(run, dict):
+                runs.append(run)
         except (OSError, json.JSONDecodeError):
             continue
     return runs
 
 
+def _snapshot(path: Path) -> dict | None:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    return {
+        "identity": [info.st_dev, info.st_ino],
+        "digest": file_sha256(path) if stat.S_ISREG(info.st_mode) else None,
+    }
+
+
+def _plan_reverse(entries: list[dict], indices: list[int]) -> list[tuple[int, str]]:
+    """Validate all prerequisites before undo, simulating chained rename paths."""
+    virtual: dict[Path, dict | None] = {}
+    restored = {entry["source"]: entry["undo_destination_identity"] for entry in entries if "undo_destination_identity" in entry}
+
+    def read(path: Path) -> dict | None:
+        if path not in virtual:
+            virtual[path] = _snapshot(path)
+        return virtual[path]
+
+    def matches(value: dict | None, digest: str, identity=None) -> bool:
+        return value is not None and value["digest"] == digest and (identity is None or value.get("restored") or value["identity"] == identity)
+
+    plan = []
+    for index in reversed(indices):
+        entry = entries[index]
+        if entry.get("state") == "undone":
+            continue
+        operation = entry.get("operation")
+        if operation not in {"copy", "move"}:
+            raise ValueError(f"Unsupported history operation: {operation}")
+        source, destination = Path(entry["source"]), Path(entry["destination"])
+        digest = entry["sha256"]
+        if source == destination:
+            raise ValueError("Invalid history: source and destination are identical")
+        original, current = read(source), read(destination)
+        removal = Path(entry["undo_removal_path"]) if entry.get("undo_removal_path") else None
+        staged_removal = read(removal) if removal is not None else None
+        if staged_removal is not None:
+            if not matches(staged_removal, digest, entry.get("undo_removal_identity")):
+                raise ValueError(f"Cannot undo; removal staging ownership is uncertain: {removal}")
+            current = staged_removal
+        pending = entry.get("state") == "pending"
+        owned = matches(current, digest, entry.get("destination_identity")) and (not pending or entry.get("destination_identity") is not None)
+        if not owned and matches(current, digest, restored.get(str(destination))):
+            # Only accept this alternative if a recorded inverse operation owns it.
+            owned = str(destination) in restored
+        action = None
+        original_unchanged = matches(original, digest, entry.get("source_identity"))
+        same_inode = current is not None and current["identity"] == entry.get("source_identity")
+        if pending and original_unchanged and (not owned or same_inode):
+            action = "none"  # Publication never happened; leave unrelated targets alone.
+        elif entry.get("undo_started") and current is None:
+            if operation == "copy" or (entry.get("undo_destination_identity") and matches(original, digest, entry["undo_destination_identity"])):
+                action = "none"
+        if action is None:
+            if current is None:
+                raise ValueError(f"Cannot undo; destination is missing: {destination}")
+            if not owned:
+                raise ValueError(f"Cannot undo; destination content changed or ownership is uncertain: {destination}")
+            if operation == "copy":
+                action = "remove"
+            elif original is None:
+                action = "move"
+            elif pending and matches(original, digest, entry.get("source_identity")):
+                action = "remove"  # Cross-device publication completed, source removal did not.
+            elif entry.get("undo_started") and entry.get("undo_destination_identity") and matches(original, digest, entry["undo_destination_identity"]):
+                action = "remove"  # Cross-device undo published the original but did not remove its input.
+            else:
+                raise ValueError(f"Cannot undo; original path is occupied: {source}")
+        if action in {"move", "remove"}:
+            virtual[removal if staged_removal is not None else destination] = None
+        if action == "move":
+            virtual[source] = {**current, "restored": True}
+        plan.append((index, action))
+    return plan
+
+
+def _remove_owned(entry: dict, destination: Path, run: dict, journal_path: Path) -> None:
+    """Claim a deletion candidate privately and revalidate it before unlinking.
+
+    A replacement racing the claim is preserved and restored where possible.
+    The private path is journaled before claiming, so a killed undo can resume.
+    """
+    removal = Path(entry["undo_removal_path"]) if entry.get("undo_removal_path") else None
+    if removal is None or not os.path.lexists(removal):
+        removal = destination.with_name(f".sortmedia-undo-{uuid.uuid4().hex}.tmp")
+        snapshot = _snapshot(destination)
+        if snapshot is None or snapshot["digest"] != entry["sha256"]:
+            raise ValueError(f"Cannot undo; destination content changed: {destination}")
+        expected = entry.get("destination_identity", snapshot["identity"])
+        # An earlier inverse move can have restored this path on a new device.
+        for other in run["entries"]:
+            if other["source"] == str(destination) and other.get("undo_destination_identity") == snapshot["identity"]:
+                expected = snapshot["identity"]
+        if snapshot["identity"] != expected:
+            raise ValueError(f"Cannot undo; destination ownership changed: {destination}")
+        entry["undo_removal_path"] = str(removal)
+        entry["undo_removal_identity"] = expected
+        _save_json(journal_path, run)
+        move_no_replace(destination, removal)
+    snapshot = _snapshot(removal)
+    if snapshot is None or snapshot["identity"] != entry.get("undo_removal_identity") or snapshot["digest"] != entry["sha256"]:
+        if snapshot is not None:
+            try:
+                move_no_replace(removal, destination)
+            except OSError:
+                pass  # Preserve the unexpected file privately if its name is occupied.
+        raise ValueError(f"Cannot undo; destination changed during removal: {destination}")
+    removal.unlink()
+    sync_directory(removal.parent)
+
+
+def _reverse_entries(run: dict, path: Path, indices: list[int]) -> int:
+    entries = run["entries"]
+    plan = _plan_reverse(entries, indices)
+    count = 0
+    for index, _ in plan:
+        # Recheck after previous operations and immediately before mutation.
+        _, action = _plan_reverse(entries, [index])[0]
+        entry = entries[index]
+        source, destination = Path(entry["source"]), Path(entry["destination"])
+        entry["undo_started"] = True
+        _save_json(path, run)
+        if action == "remove":
+            _remove_owned(entry, destination, run, path)
+        elif action == "move":
+            source.parent.mkdir(parents=True, exist_ok=True)
+            def publishing(staged: Path) -> None:
+                entry["undo_destination_identity"] = _identity(staged)
+                _save_json(path, run)
+            move_no_replace(destination, source, before_publish=publishing)
+        if action == "none" and entry.get("publication_path"):
+            staging = Path(entry["publication_path"])
+            if staging not in {source, destination} and staging.name.startswith(".sortmedia-copy-"):
+                snapshot = _snapshot(staging)
+                if snapshot is not None and snapshot["identity"] == entry.get("destination_identity"):
+                    staging.unlink()
+                    sync_directory(staging.parent)
+        entry["state"] = "undone"
+        entry["undone_at"] = _now()
+        _save_json(path, run)
+        count += action != "none"
+    return count
+
+
 def undo_run(state_root: Path, run_id: str = "latest") -> tuple[str, int]:
-    runs = [run for run in list_runs(state_root) if run.get("status") == "complete"]
+    runs = list_runs(state_root)
     if run_id == "latest":
         run = next((item for item in runs if not item.get("undone_at")), None)
     else:
         run = next((item for item in runs if item.get("run_id") == run_id), None)
     if run is None:
-        raise ValueError(f"No completed run found: {run_id}")
-    if run.get("undone_at"):
-        raise ValueError(f"Run has already been undone: {run['run_id']}")
-
-    entries = run.get("entries", [])
-    if not isinstance(entries, list):
-        raise ValueError("Invalid history file")
-    undone = 0
-    for entry in reversed(entries):
-        source = Path(str(entry["source"]))
-        destination = Path(str(entry["destination"]))
-        digest = str(entry["sha256"])
-        if not destination.is_file():
-            raise ValueError(f"Cannot undo; destination is missing: {destination}")
-        if file_sha256(destination) != digest:
-            raise ValueError(f"Cannot undo; destination content changed: {destination}")
-        if entry["operation"] == "copy":
-            destination.unlink()
-        elif entry["operation"] == "move":
-            if source.exists():
-                raise ValueError(f"Cannot undo; original path is occupied: {source}")
-            source.parent.mkdir(parents=True, exist_ok=True)
-            move_no_replace(destination, source)
-        else:
-            raise ValueError(f"Unsupported history operation: {entry['operation']}")
-        undone += 1
-
-    run["undone_at"] = datetime.now(timezone.utc).isoformat()
-    path = state_root / "history" / f"{run['run_id']}.json"
-    temporary = path.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
-    return str(run["run_id"]), undone
-
+        raise ValueError(f"No run found: {run_id}")
+    identifier = str(run["run_id"])
+    if Path(identifier).name != identifier:
+        raise ValueError("Invalid run identifier")
+    path = state_root / "history" / f"{identifier}.json"
+    with _lock(path):
+        run = json.loads(path.read_text(encoding="utf-8"))
+        if run.get("undone_at"):
+            raise ValueError(f"Run has already been undone: {identifier}")
+        if run.get("schema_version", 1) not in {1, 2} or not isinstance(run.get("entries"), list):
+            raise ValueError("Unsupported or invalid history file")
+        try:
+            count = _reverse_entries(run, path, list(range(len(run["entries"]))))
+        except BaseException:
+            run["undo_status"] = "failed"
+            _save_json(path, run)
+            raise
+        run["undone_at"] = _now()
+        run["undo_status"] = "complete"
+        _save_json(path, run)
+        return identifier, count

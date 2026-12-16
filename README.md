@@ -353,9 +353,9 @@ The standalone cleanup tool likewise retains source-relative paths.
 If a destination becomes occupied during execution, the operation stops with
 an error. Rollback and undo also refuse to replace occupied original paths.
 If normalization cannot restore an original name, it retains the original
-bytes under a `.sortmedia-rename-*` staging name for recovery. Interrupted-run
-recovery and resumable undo remain separate limitations; these protections do
-not make an entire job a single atomic transaction.
+bytes under a `.sortmedia-rename-*` staging name for recovery. Journaled
+recovery and resumable undo are described below; these protections
+do not make an entire job a single atomic transaction.
 
 The internal `.sortmedia/` state directory contains plans and run history. It
 is always excluded from recursive media scans.
@@ -368,6 +368,34 @@ sortmedia --history
 sortmedia --undo
 sortmedia --undo RUN_ID
 ```
+
+New run journals use schema version 2. Each operation is recorded and flushed
+before execution, with the publication file identity saved before rename.
+Successful operations are marked individually. Normalization records both
+moves through its temporary filename, so interrupted staging can be recovered.
+Journal files and file/directory changes are flushed with `fsync`; actual
+power-loss durability still depends on the filesystem and storage device.
+
+`sortmedia --undo RUN_ID` also accepts failed or interrupted runs. It validates
+the reverse plan before changing files, saves progress per operation, and can
+be repeated after a partial undo failure. An active run or concurrent undo is
+rejected using a per-run lock. Fix a reported conflict (such as an occupied
+original name) before retrying; files with changed contents or uncertain
+ownership are left untouched. Copies selected for deletion are first moved to
+a private, journaled `.sortmedia-undo-*` name and checked again before deletion.
+A failed publication does not authorize deletion
+of a foreign destination, even if it has identical contents. Completed journals
+from earlier versions remain supported; those older journals have no recorded
+file identities or pre-operation intents.
+
+Undo counts are file operations, not necessarily unique media files. A normal
+filename normalization uses two recorded moves per renamed file. Recovery is
+an explicit reverse operation, not automatic continuation of the original sort.
+Do not remove `.sortmedia-rename-*` recovery files before recovery completes.
+Unpublished copy scratch files are cleaned when their ownership is recorded;
+process termination during copying can leave an unrecorded `.sortmedia-copy-*`
+scratch file, while the source remains in place. Filesystem mutations by other
+programs during recovery remain a reason to stop and inspect the conflict.
 
 Undo verifies the SHA-256 content before deleting a copied file or moving a
 file back. It refuses to continue if a destination changed. Companion groups

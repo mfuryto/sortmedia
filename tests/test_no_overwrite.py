@@ -191,9 +191,9 @@ class WorkflowOverwriteTests(unittest.TestCase):
             root = Path(directory); source = root / 'original.jpg'; target = root / 'moved.jpg'
             target.write_bytes(b'original')
             planned = PlannedFile(source, target, 'test')
-            def late_source(src, dst):
+            def late_source(src, dst, **kwargs):
                 source.write_bytes(b'concurrent file')
-                fileops.move_no_replace(src, dst)
+                fileops.move_no_replace(src, dst, **kwargs)
             with patch('sortmedia.core.move_no_replace', side_effect=late_source):
                 _rollback_group([(planned, target, file_sha256(target))], 'move')
             self.assertEqual(source.read_bytes(), b'concurrent file')
@@ -205,9 +205,9 @@ class WorkflowOverwriteTests(unittest.TestCase):
             target.write_bytes(b'original')
             journal = RunJournal(root / '.sortmedia', 'move')
             journal.add('move', source, target, file_sha256(target)); journal.finish()
-            def late_source(src, dst):
+            def late_source(src, dst, **kwargs):
                 source.write_bytes(b'concurrent file')
-                fileops.move_no_replace(src, dst)
+                fileops.move_no_replace(src, dst, **kwargs)
             with patch('sortmedia.history.move_no_replace', side_effect=late_source):
                 with self.assertRaises(FileExistsError): undo_run(root / '.sortmedia')
             self.assertEqual(source.read_bytes(), b'concurrent file')
@@ -241,10 +241,10 @@ class WorkflowOverwriteTests(unittest.TestCase):
             with self.subTest(workflow=workflow), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory); image = root / 'IMG.HEIC'; video = root / 'IMG.MOV'
                 image.write_bytes(b'image'); video.write_bytes(b'video'); targets = []
-                def late_trash(source, destination):
+                def late_trash(source, destination, **kwargs):
                     if 'trash' in destination.parts:
                         destination.write_bytes(b'concurrent file'); targets.append(destination)
-                    fileops.move_no_replace(source, destination)
+                    fileops.move_no_replace(source, destination, **kwargs)
                 if workflow == 'sort':
                     metadata = {path: {'ContentIdentifier': 'pair', 'DateTimeOriginal': '2024:01:02 03:04:05'} for path in (image, video)}
                     with patch('sortmedia.core.metadata_for_files', return_value=metadata), patch('sortmedia.core.move_no_replace', side_effect=late_trash):

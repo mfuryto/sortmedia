@@ -459,6 +459,7 @@ def run_job(
             if not plans:
                 skipped += len(paths)
                 continue
+            group_start = len(journal.data["entries"]) if journal is not None else 0
             completed_group: list[tuple[PlannedFile, Path, str]] = []
             try:
                 for planned in plans:
@@ -485,22 +486,26 @@ def run_job(
                     reporter.event("file", date_source=planned.date_source, source=str(planned.source), destination=str(destination))
                     if config.operation != "preview":
                         destination.parent.mkdir(parents=True, exist_ok=True)
-                        if config.operation == "move":
-                            move_no_replace(planned.source, destination)
+                        action = move_no_replace if config.operation == "move" else copy_no_replace
+                        if journal is not None:
+                            journal.perform(config.operation, planned.source, destination, digest, action)
                         else:
-                            copy_no_replace(planned.source, destination)
+                            action(planned.source, destination)
                         completed_group.append((planned, destination, digest))
                     if content_index is not None:
                         content_index.add(destination, digest, source_size)
                     if perceptual_index is not None and config.operation != "preview" and destination.suffix.lower() in IMAGE_EXTENSIONS:
                         perceptual_index.add(destination)
                     processed += 1
-            except Exception:
-                _rollback_group(completed_group, config.operation)
+            except BaseException:
+                if journal is not None:
+                    try:
+                        journal.rollback_since(group_start)
+                    except (OSError, ValueError):
+                        pass  # Retain recoverable entries if an original name is occupied.
+                else:
+                    _rollback_group(completed_group, config.operation)
                 raise
-            if journal is not None:
-                for planned, destination, digest in completed_group:
-                    journal.add(config.operation, planned.source, destination, digest)
             for live_video in live_videos if config.live_photo_videos in {"leave", "trash"} else []:
                 if config.live_photo_videos == "leave" or config.operation == "preview":
                     reporter.event("live_photo_video", action=config.live_photo_videos, source=str(live_video))
@@ -511,14 +516,13 @@ def run_job(
                 trash_destination = state_root / "trash" / journal.run_id / live_video.relative_to(config.source.resolve())
                 trash_destination.parent.mkdir(parents=True, exist_ok=True)
                 digest = _sha256(live_video)
-                move_no_replace(live_video, trash_destination)
-                journal.add("move", live_video, trash_destination, digest)
+                journal.perform("move", live_video, trash_destination, digest, move_no_replace)
                 reporter.event("live_photo_video", action="trash", source=str(live_video), destination=str(trash_destination))
                 processed += 1
         if journal is not None:
             journal.finish()
         reporter.finish()
-    except Exception:
+    except BaseException:
         if journal is not None:
             journal.finish("failed")
         raise

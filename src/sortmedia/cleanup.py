@@ -136,11 +136,10 @@ def trash_live_photo_videos(root: Path, videos: list[Path]) -> tuple[str, int]:
             destination = root / ".sortmedia" / "trash" / journal.run_id / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             digest = file_sha256(source)
-            move_no_replace(source, destination)
-            journal.add("move", source, destination, digest)
+            journal.perform("move", source, destination, digest, move_no_replace)
             moved += 1
         journal.finish()
-    except Exception:
+    except BaseException:
         journal.finish("failed")
         raise
     return journal.run_id, moved

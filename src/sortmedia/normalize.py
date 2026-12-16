@@ -147,7 +147,6 @@ def apply_filename_normalization(
     root = root.resolve()
     journal = RunJournal(root / ".sortmedia", "filename-normalize")
     staged: list[tuple[RenamePlan, Path, str]] = []
-    completed: list[tuple[RenamePlan, str]] = []
     try:
         total_steps = len(plans) * 2
         for number, plan in enumerate(plans, start=1):
@@ -155,32 +154,20 @@ def apply_filename_normalization(
                 f".sortmedia-rename-{uuid.uuid4().hex}{plan.source.suffix}"
             )
             digest = file_sha256(plan.source)
-            move_no_replace(plan.source, temporary)
+            journal.perform("move", plan.source, temporary, digest, move_no_replace)
             staged.append((plan, temporary, digest))
             if progress:
                 progress("Preparing renames", number, total_steps)
         for number, (plan, temporary, digest) in enumerate(staged, start=1):
-            move_no_replace(temporary, plan.destination)
-            completed.append((plan, digest))
-            journal.add("move", plan.source, plan.destination, digest)
+            journal.perform("move", temporary, plan.destination, digest, move_no_replace)
             if progress:
                 progress("Renaming files", len(plans) + number, total_steps)
         journal.finish()
     except BaseException:
-        # Restore what we can, but never overwrite an original name that another
-        # process occupied. Retain remaining staging files for recovery.
-        for plan, digest in reversed(completed):
-            if plan.destination.is_file() and file_sha256(plan.destination) == digest:
-                try:
-                    move_no_replace(plan.destination, plan.source)
-                except OSError:
-                    pass
-        for plan, temporary, digest in reversed(staged):
-            if temporary.exists():
-                try:
-                    move_no_replace(temporary, plan.source)
-                except OSError:
-                    pass
+        try:
+            journal.rollback_since(0)
+        except (OSError, ValueError):
+            pass  # Occupied paths remain untouched; the journal retains recovery locations.
         journal.finish("failed")
         raise
-    return journal.run_id, len(completed)
+    return journal.run_id, len(plans)
