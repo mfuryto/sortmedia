@@ -239,12 +239,26 @@ reviewing the planned operations. Existing files are never overwritten.
 Related files with the same base name are handled as one companion group. This
 includes RAW+JPEG pairs, Apple Live Photo image+video pairs, and `.xmp`, `.aae`,
 or `.thm` sidecars. Every companion keeps its original bytes and metadata while
-receiving the same destination folder and base filename.
+receiving the same destination folder and base filename. Qualified sidecars
+such as `IMG.CR3.xmp` and `IMG.JPG.xmp` follow their respective media files as
+`<new-name>.cr3.xmp` and `<new-name>.jpg.xmp`; a shared `IMG.xmp` remains
+`<new-name>.xmp`. Orphan sidecars and symlinks are left untouched. Ambiguous
+roles (for example, two XMP files differing only in case) stop the job before
+any file is changed.
 
 `duplicates = "hash"` is the default. SHA-256 detects identical content even
-when filenames differ. Identical files are skipped; a filename collision with
-different content receives a numeric suffix. `rename` always keeps both, while
-`skip` skips any filename collision without comparing content.
+when filenames differ. A companion group is skipped only when every member
+has an identical counterpart under one basename in one destination folder.
+A partial match preserves the entire incoming group. A collision on any member
+assigns one numeric suffix to every member, including qualified sidecars;
+preview reserves the same names as copy and move. `rename` always keeps both,
+while `skip` skips the entire group on any filename collision. Comparisons of
+destination names are case-insensitive. Internal `.sortmedia` trash is excluded
+from the exact duplicate index.
+
+Qualified video sidecars follow the Live Photo video's leave or trash policy;
+shared sidecars stay with the image. Filename normalization uses these same
+companion roles and aborts before changes if any planned destination collides.
 
 Live Photo short videos can follow one of three policies:
 
@@ -302,7 +316,8 @@ reports confirmed companions out of every video scanned.
 
 Set `perceptual_duplicates = true` or pass `--perceptual` to detect visually
 similar images with a difference hash. This is optional and never replaces the
-exact SHA-256 check.
+exact SHA-256 check. Perceptual skipping applies only to images without
+companions, so similarity cannot split or discard a RAW/JPEG/sidecar group.
 
 Metadata is read for the entire job in one ExifTool batch instead of launching
 one process per file. Destination hashes and perceptual image hashes are built

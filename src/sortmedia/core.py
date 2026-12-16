@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -11,6 +11,7 @@ from typing import Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import os
 
+from .companions import (MEDIA_EXTENSIONS, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, SIDECAR_EXTENSIONS, CompanionMember, group_members, allocate_names)
 from .exclusions import iter_source_paths
 from .filename_dates import parse_filename_date, validate_date_order
 from .fileops import IntegrityError, copy_no_replace, move_no_replace
@@ -19,18 +20,6 @@ from .history import RunJournal
 from .reporting import ConsoleReporter, Reporter
 
 
-MEDIA_EXTENSIONS = {
-    ".jpg", ".jpeg", ".png", ".heic", ".heif", ".tif", ".tiff", ".webp",
-    ".dng", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2",
-    ".mp4", ".mov", ".m4v", ".avi", ".mkv", ".mts", ".m2ts", ".3gp", ".webm",
-}
-
-IMAGE_EXTENSIONS = {
-    ".jpg", ".jpeg", ".png", ".heic", ".heif", ".tif", ".tiff", ".webp",
-    ".dng", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2",
-}
-VIDEO_EXTENSIONS = MEDIA_EXTENSIONS - IMAGE_EXTENSIONS
-SIDECAR_EXTENSIONS = {".xmp", ".aae", ".thm"}
 
 DATE_FIELDS = (
     "DateTimeOriginal",
@@ -85,19 +74,8 @@ def _group_priority(path: Path) -> tuple[int, str]:
 
 
 def _sidecars_for(media: list[Path]) -> list[Path]:
-    if not media:
-        return []
-    directory = media[0].parent
-    stems = {path.stem.casefold() for path in media}
-    names = {path.name.casefold() for path in media}
-    companions: list[Path] = []
-    for path in directory.iterdir():
-        if path.is_symlink() or not path.is_file() or path.suffix.lower() not in SIDECAR_EXTENSIONS:
-            continue
-        sidecar_base = path.name[: -len(path.suffix)].casefold()
-        if sidecar_base in stems or sidecar_base in names:
-            companions.append(path)
-    return sorted(companions)
+    sources = set(media)
+    return [member.source for member in group_members(media) if member.source not in sources]
 
 
 def media_files(config: JobConfig, reporter: Reporter | None = None) -> Iterable[Path]:
@@ -257,8 +235,9 @@ def plan_file(
     if Path(filename).name != filename or filename in {".", ".."}:
         raise ValueError(f"Unsafe filename result: {filename}")
     root = config.destination.resolve()
-    candidate = (root / folder_path / filename).resolve()
-    if not candidate.is_relative_to(root):
+    parent = (root / folder_path).resolve()
+    candidate = parent / filename
+    if not parent.is_relative_to(root):
         raise ValueError(f"Destination escapes configured directory: {candidate}")
     destination = _available_destination(candidate, config.duplicates)
     if destination is None:
@@ -267,27 +246,22 @@ def plan_file(
 
 
 def plan_group(
-    paths: list[Path],
-    config: JobConfig,
+    paths: list[Path], config: JobConfig,
     metadata_cache: dict[Path, dict[str, object]] | None = None,
+    *, reserved: set[Path] | None = None,
+    members: list[CompanionMember] | None = None,
 ) -> list[PlannedFile]:
     primary = min(paths, key=_group_priority)
-    metadata = metadata_cache.get(primary.resolve()) if metadata_cache is not None else None
-    primary_plan = plan_file(primary, config, metadata)
-    if primary_plan is None:
+    metadata = metadata_cache.get(primary.resolve(), {}) if metadata_cache is not None else None
+    # Render an unsuffixed name first; collisions are resolved for all roles together.
+    primary_plan = plan_file(primary, replace(config, duplicates="hash"), metadata)
+    assert primary_plan is not None
+    members = group_members(paths) if members is None else members
+    base = primary_plan.destination.name[:-len(primary.suffix)]
+    targets = allocate_names(primary_plan.destination.parent, base, members, config.duplicates, reserved)
+    if targets is None:
         return []
-
-    plans = [primary_plan]
-    base_destination = primary_plan.destination.with_suffix("")
-    companions = [path for path in paths if path != primary] + _sidecars_for(paths)
-    for companion in companions:
-        destination = base_destination.with_suffix(companion.suffix.lower())
-        if destination.resolve() == companion.resolve():
-            continue
-        available = _available_destination(destination, config.duplicates)
-        if available is not None:
-            plans.append(PlannedFile(companion, available, primary_plan.date_source))
-    return plans
+    return [PlannedFile(member.source, target, primary_plan.date_source) for member, target in zip(members, targets)]
 
 
 def _sha256(path: Path) -> str:
@@ -306,6 +280,8 @@ class ContentIndex:
             return
         supported = MEDIA_EXTENSIONS | SIDECAR_EXTENSIONS
         for path in root.rglob("*"):
+            if ".sortmedia" in path.relative_to(root).parts:
+                continue
             resolved = path.resolve()
             if path.is_file() and path.suffix.lower() in supported and resolved not in excluded and path.stat().st_size in relevant_sizes:
                 self._by_size.setdefault(path.stat().st_size, []).append(path)
@@ -325,6 +301,30 @@ class ContentIndex:
             if candidate_digest == digest:
                 return digest, candidate
         return digest, None
+
+    def find_group(self, members: list[CompanionMember], digests: dict[Path, str]) -> Path | None:
+        if len(members) == 1:
+            return self.find(members[0].source)[1]
+        primary = members[0]
+        digest = digests[primary.source]
+        for candidate in self._by_size.get(primary.source.stat().st_size, []):
+            if candidate.suffix.lower() != primary.suffix or not candidate.is_file() or candidate.is_symlink():
+                continue
+            if self._digests.get(candidate) != digest:
+                continue
+            base = candidate.name[:-len(candidate.suffix)]
+            entries: dict[str, list[Path]] = {}
+            for path in candidate.parent.iterdir():
+                entries.setdefault(path.name.casefold(), []).append(path)
+            complete = True
+            for member in members:
+                paths = entries.get((base + member.suffix).casefold(), [])
+                if len(paths) != 1 or paths[0].is_symlink() or not paths[0].is_file() or _sha256(paths[0]) != digests[member.source]:
+                    complete = False
+                    break
+            if complete:
+                return candidate
+        return None
 
     def add(self, path: Path, digest: str, size: int) -> None:
         self._by_size.setdefault(size, []).append(path)
@@ -441,6 +441,8 @@ def run_job(
     relevant_sizes = {path.stat().st_size for path in input_paths}
     content_index = ContentIndex(config.destination, excluded, relevant_sizes) if config.duplicates == "hash" else None
     perceptual_index = PerceptualIndex(config.destination, excluded) if config.perceptual_duplicates else None
+    reserved: set[Path] = set()
+    known_groups: dict[tuple, Path] = {}
     journal = None
     if config.operation in {"copy", "move"} and state_root is not None:
         journal = RunJournal(state_root, config.operation)
@@ -455,34 +457,38 @@ def run_job(
                 if config.live_photo_videos in {"leave", "trash"}
                 else paths
             )
-            plans = plan_group(planned_paths, config, metadata_cache)
-            if not plans:
-                skipped += len(paths)
-                continue
+            members = group_members(planned_paths)
+            included = {member.source for member in members}
+            excluded_companions = [member for member in group_members(paths) if member.source not in included]
+            digests = {member.source: _sha256(member.source) for member in members}
+            fingerprint = tuple(sorted((member.suffix, digests[member.source]) for member in members))
+            duplicate = None
+            method = "sha256-group" if len(members) > 1 else "sha256"
+            if content_index is not None:
+                duplicate = known_groups.get(fingerprint) or content_index.find_group(members, digests)
+            # Similarity alone cannot justify splitting or dropping a companion group.
+            if duplicate is None and perceptual_index is not None and len(members) == 1 and members[0].source.suffix.lower() in IMAGE_EXTENSIONS:
+                duplicate = perceptual_index.find(members[0].source)
+                method = "perceptual"
+            if duplicate is not None:
+                reporter.event("duplicate", method=method, source=str(members[0].source), existing=str(duplicate))
+                skipped += len(members)
+                plans = []
+            else:
+                plans = plan_group(planned_paths, config, metadata_cache, reserved=reserved, members=members)
+                if not plans:
+                    skipped += len(members) + len(excluded_companions)
+                    continue
             group_start = len(journal.data["entries"]) if journal is not None else 0
             completed_group: list[tuple[PlannedFile, Path, str]] = []
             try:
                 for planned in plans:
                     destination = planned.destination
-                    digest = _sha256(planned.source)
+                    if planned.destination == planned.source:
+                        skipped += 1
+                        continue
+                    digest = digests[planned.source]
                     source_size = planned.source.stat().st_size
-                    if content_index is not None:
-                        digest, duplicate = content_index.find(planned.source)
-                        if duplicate is not None:
-                            reporter.event("duplicate", method="sha256", source=str(planned.source), existing=str(duplicate))
-                            skipped += 1
-                            continue
-                        if destination.exists():
-                            destination = _available_destination(destination, "rename")
-                            if destination is None:
-                                skipped += 1
-                                continue
-                    if perceptual_index is not None and planned.source.suffix.lower() in IMAGE_EXTENSIONS:
-                        similar = perceptual_index.find(planned.source)
-                        if similar is not None:
-                            reporter.event("duplicate", method="perceptual", source=str(planned.source), existing=str(similar))
-                            skipped += 1
-                            continue
                     reporter.event("file", date_source=planned.date_source, source=str(planned.source), destination=str(destination))
                     if config.operation != "preview":
                         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -510,7 +516,10 @@ def run_job(
                 else:
                     _rollback_group(completed_group, config.operation)
                 raise
-            for live_video in live_videos if config.live_photo_videos in {"leave", "trash"} else []:
+            if plans and content_index is not None:
+                known_groups[fingerprint] = plans[0].destination
+            for excluded_companion in excluded_companions:
+                live_video = excluded_companion.source
                 if config.live_photo_videos == "leave" or config.operation == "preview":
                     reporter.event("live_photo_video", action=config.live_photo_videos, source=str(live_video))
                     skipped += 1
