@@ -38,6 +38,14 @@ Keep user-facing text and documentation in English. Add or update tests for
 behavior changes. Preview mode must remain the default, and no change may
 silently overwrite or permanently delete user media.
 
+## Pre-release verification
+
+Follow [the verification guide](docs/RELEASE_READINESS.md) before proposing 1.0.
+The Debian job additionally exercises a generated large library and a genuinely
+full private tmpfs. Keep real OS evidence separate from injected failures and
+report dependency/filesystem skips. Never fill a shared or user filesystem to
+test ENOSPC. Publishing a new version requires explicit release authorization.
+
 ## Pull requests
 
 Keep each pull request focused. Describe the user-visible change, its safety

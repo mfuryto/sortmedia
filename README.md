@@ -593,3 +593,10 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 ## License
 
 MIT
+
+## Verification before 1.0
+
+See [release readiness and recovery guidance](docs/RELEASE_READINESS.md) for
+the verification matrix, reproducible large-library and isolated full-disk
+checks, measured scope and remaining limitations. CI uploads JSON evidence;
+a passing check does not publish a new release.

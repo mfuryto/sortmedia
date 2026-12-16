@@ -176,3 +176,18 @@ class MetadataErrorTests(unittest.TestCase):
             self.assertNotIn('Type RENAME', output.getvalue())
             self.assertNotIn('No confirmed', output.getvalue())
             self.assertFalse((self.source / '.sortmedia').exists())
+
+    def test_successful_batch_count_is_informational_but_warnings_still_fail(self):
+        other = self.source / 'other.jpg'
+        other.write_bytes(b'fixture')
+        records = [self.record(), {'SourceFile': str(other)}]
+        for stderr in ('    2 image files read\n', '    2 image files read\nWarning: truncated metadata\n'):
+            with self.subTest(stderr=stderr), patch('sortmedia.metadata.subprocess.run', return_value=response(records, stderr)):
+                if 'Warning' in stderr:
+                    with self.assertRaisesRegex(MetadataError, 'truncated metadata'):
+                        metadata_for_files([self.photo, other])
+                else:
+                    self.assertEqual(set(metadata_for_files([self.photo, other])), {self.photo, other})
+        with patch('sortmedia.metadata.subprocess.run', return_value=response([self.record()], '    2 image files read\n')):
+            with self.assertRaisesRegex(MetadataError, 'missing file records'):
+                metadata_for_files([self.photo, other])
