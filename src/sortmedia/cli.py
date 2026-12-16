@@ -10,6 +10,7 @@ import threading
 from typing import Callable
 
 from .config import JobConfig, load_config
+from . import __version__
 from .exclusions import validate_exclusions
 from .filename_dates import DATE_ORDERS, validate_date_order
 from .cleanup import format_size, purge_trash, scan_live_photo_videos, trash_live_photo_videos, trash_stats
@@ -111,7 +112,7 @@ More documentation: man sortmedia""",
         metavar="FILE",
         help="hidden TOML config; repeat to run multiple jobs in order",
     )
-    result.add_argument("--version", action="version", version="%(prog)s 0.4.0")
+    result.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     result.add_argument(
         "-r", "--run-local",
         action="store_true",

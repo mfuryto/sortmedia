@@ -537,13 +537,13 @@ their native environments on every push and pull request.
 Install the Debian package:
 
 ```bash
-sudo apt install ./dist/sortmedia_0.4.0-1_all.deb
+sudo apt install ./dist/sortmedia_1.0.0-1_all.deb
 ```
 
 The generic archive installs under `/usr/local` when extracted at the root:
 
 ```bash
-sudo tar -xzf dist/sortmedia-0.4.0-linux-any.tar.gz -C /
+sudo tar -xzf dist/sortmedia-1.0.0-linux-any.tar.gz -C /
 ```
 
 ## Cron
@@ -593,6 +593,13 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 ## License
 
 MIT
+
+## Release preparation
+
+The repository prepares version 1.0.0. It has not been published; the latest
+published release remains 0.4.0. See [prepared release notes](CHANGELOG.md) and
+[verification evidence and limits](docs/RELEASE_READINESS.md). Build artifacts
+from CI are validation candidates and do not constitute a release.
 
 ## Verification before 1.0
 

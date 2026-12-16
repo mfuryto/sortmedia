@@ -1,0 +1,59 @@
+# Release notes
+
+## 1.0.0 — prepared, not published
+
+This is the first stable-release candidate. The latest published release is
+still 0.4.0; no 1.0 tag or packages have been published by this preparation.
+
+### Safety and predictability
+
+- Atomic no-overwrite publication and SHA-256 verification protect copying and
+  cross-filesystem moves before the original is removed.
+- Durable intent/identity journals support safe undo and recovery of failed or
+  interrupted jobs, including normalization and recoverable Live Photo trash.
+- Full-job planning validates paths, conflicts, permissions, source snapshots
+  and estimated per-filesystem media-copy capacity before changes begin.
+- Shared directory locks prevent cooperating jobs, maintenance and undo from
+  mutating overlapping directory trees on the same host.
+- ExifTool errors, warnings and invalid/incomplete responses stop the job;
+  successful reads without capture dates retain documented date fallback.
+  Normal multi-file read-count summaries are informational.
+
+### Related files and duplicates
+
+- RAW/JPEG and Live Photo groups retain a shared folder/basename, including
+  generic and qualified sidecars such as `.CR3.xmp` and `.JPG.xmp`.
+- Filename collisions rename or skip whole groups; partial duplicate matches
+  do not split groups. Perceptual skipping applies only to standalone images.
+- Exact and perceptual indexes exclude internal `.sortmedia` trash.
+- Source-folder exclusions and validated filename-date order are shared by
+  sorting and relevant maintenance tools.
+
+### Verification and installation
+
+The repository includes large-library and journal profiling, isolated full-disk
+verification, real access/signal/filesystem-boundary tests, and package upgrade
+validation from the published 0.4.0 DEB. Verification/readiness guidance and
+these notes are shipped with supported package formats and prefix installs.
+See [the evidence and limitations](docs/RELEASE_READINESS.md) before choosing
+storage or workload expectations.
+
+### Upgrade and operating limits
+
+Existing directory-local TOML configurations remain valid. Existing legacy
+completed journals remain supported by undo; failed/interrupted history must
+be retained until recovery is verified. Back up media and `.sortmedia` history
+before upgrading; do not permanently purge recoverable trash during recovery.
+
+Linux with Python 3.10+ and ExifTool is supported; Pillow enables perceptual
+matching. Filesystems must support the required atomic no-replace operations.
+NAS semantics, cross-host locks, bind-mount aliases, power-loss guarantees and
+unlimited large-job scalability are not certified. Journal saves dominated 72–94% of the measured 3,000-file job phases and
+accumulated 9–23 GB of logical snapshot writes per phase. This known scaling
+limit is documented rather than hidden by weakening durability; do not assume
+performance scales linearly to much larger imports.
+
+## 0.4.0 — published
+
+Filename-date parsing with explicit regional order and validated normalization.
+Previous releases and published assets remain available in GitHub Releases.

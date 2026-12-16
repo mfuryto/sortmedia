@@ -2,7 +2,7 @@
 set -eu
 
 project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-version="0.4.0-1"
+version="1.0.0-1"
 package_name="sortmedia_${version}_all"
 build_root="$project_dir/build/deb/$package_name"
 output_dir="$project_dir/dist"
@@ -20,7 +20,8 @@ install -d -m 755 \
 install -m 644 "$project_dir/packaging/debian/control" "$build_root/DEBIAN/control"
 install -m 755 "$project_dir/bin/sortmedia" "$build_root/usr/lib/sortmedia/bin/sortmedia"
 install -m 644 "$project_dir/src/sortmedia/"*.py "$build_root/usr/lib/sortmedia/src/sortmedia/"
-install -m 644 "$project_dir/README.md" "$build_root/usr/share/doc/sortmedia/README.md"
+install -m 644 "$project_dir/README.md" "$project_dir/CHANGELOG.md" "$build_root/usr/share/doc/sortmedia/"
+cp -R "$project_dir/docs" "$build_root/usr/share/doc/sortmedia/docs"
 install -m 644 "$project_dir/packaging/debian/copyright" "$build_root/usr/share/doc/sortmedia/copyright"
 
 ln -s ../lib/sortmedia/bin/sortmedia "$build_root/usr/bin/sortmedia"
