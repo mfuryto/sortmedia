@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-import shutil
 from typing import Callable
 
 from .core import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, content_identifier, metadata_for_files
 from .exclusions import iter_source_paths
+from .fileops import move_no_replace
 from .history import RunJournal, file_sha256
 
 
@@ -136,11 +136,10 @@ def trash_live_photo_videos(root: Path, videos: list[Path]) -> tuple[str, int]:
             destination = root / ".sortmedia" / "trash" / journal.run_id / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             digest = file_sha256(source)
-            shutil.move(source, destination)
-            journal.add("move", source, destination, digest)
+            journal.perform("move", source, destination, digest, move_no_replace)
             moved += 1
         journal.finish()
-    except Exception:
+    except BaseException:
         journal.finish("failed")
         raise
     return journal.run_id, moved

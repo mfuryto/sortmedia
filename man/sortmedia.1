@@ -115,7 +115,8 @@ Limit recursive scanning to N directory levels. Zero scans only the source.
 List structured run journals stored under .sortmedia/history.
 .TP
 .BR \-\-undo " " [RUN_ID]
-Undo the latest completed run, or the selected run. Destination content is
+Undo the latest not-yet-undone run, or the selected run, including failed or
+interrupted runs. Destination content is
 verified with SHA-256 before it is removed or moved back.
 .TP
 .BR \-h , " " \-\-help
@@ -288,3 +289,32 @@ Python 3.10 or newer, a TOML parser, and ExifTool.
 .SH SEE ALSO
 .BR exiftool (1),
 .BR crontab (5)
+
+.SH EXECUTION SAFETY
+File publication uses Linux renameat2 with RENAME_NOREPLACE. Existing files,
+directories and symlinks are rejected even if created after planning. Copies
+are staged beside the destination before publication; cross-filesystem moves
+publish the copy before removing the source. Unsupported filesystems or C
+libraries fail rather than falling back to an overwriting rename.
+.PP
+Live Photo trash during sorting preserves source-relative paths under
+.sortmedia/trash/<run-id>/, keeping identical names from different folders
+separate. Cleanup, rollback and undo also refuse to overwrite occupied targets.
+If normalization rollback finds an occupied original path, its recovery file
+is retained under a .sortmedia-rename-* name. This does not provide whole-job atomicity.
+
+.SH INTERRUPTED RUNS AND UNDO
+New journals record intent and publication identity before file operations,
+with per-operation completion and undo progress. Failed and interrupted runs
+can be reversed with --undo RUN_ID, including staged normalization filenames.
+Undo validates the reverse plan before changes and can be repeated after a
+partial failure. Active runs and concurrent undo are rejected by a per-run lock.
+Changed files, occupied originals and uncertain ownership stop recovery without
+replacing those files. Legacy completed journals remain readable.
+.PP
+Undo counts operations; normalization normally records two moves per file.
+Recovery reverses a job rather than resuming forward sorting. Journal and
+file/directory changes are flushed with fsync; power-loss guarantees depend on
+the filesystem and storage. Do not delete normalization recovery files before
+undo completes. A process killed while copying may leave an unrecorded private
+.sortmedia-copy-* scratch file without removing the original.

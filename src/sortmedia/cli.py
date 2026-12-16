@@ -577,7 +577,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         for run in runs:
             entries = run.get("entries", [])
-            print(f"{run.get('run_id')}  {run.get('status')}  {run.get('operation')}  {len(entries)} files")
+            status = str(run.get("status"))
+            if run.get("undo_status"):
+                status += f", undo:{run['undo_status']}"
+            print(f"{run.get('run_id')}  {status}  {run.get('operation')}  {len(entries)} operations")
         return 0
     if args.undo is not None:
         try:
@@ -585,7 +588,7 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, KeyError) as error:
             print(f"Error: {error}", file=sys.stderr)
             return 1
-        print(f"Undone: {run_id} ({count} files)")
+        print(f"Undone: {run_id} ({count} operations)")
         return 0
     if args.run_local and args.config:
         parser().error("--run-local cannot be combined with --config")

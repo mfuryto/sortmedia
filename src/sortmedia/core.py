@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import subprocess
 from typing import Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -14,6 +13,7 @@ import os
 
 from .exclusions import iter_source_paths
 from .filename_dates import parse_filename_date, validate_date_order
+from .fileops import copy_no_replace, move_no_replace
 from .config import JobConfig
 from .history import RunJournal
 from .reporting import ConsoleReporter, Reporter
@@ -219,7 +219,7 @@ def recorded_date(
 
 
 def _available_destination(path: Path, duplicate_mode: str) -> Path | None:
-    if not path.exists():
+    if not os.path.lexists(path):
         return path
     if duplicate_mode == "skip":
         return None
@@ -229,7 +229,7 @@ def _available_destination(path: Path, duplicate_mode: str) -> Path | None:
     counter = 2
     while True:
         candidate = path.with_name(f"{path.stem}_{counter}{path.suffix}")
-        if not candidate.exists():
+        if not os.path.lexists(candidate):
             return candidate
         counter += 1
 
@@ -400,7 +400,11 @@ def _rollback_group(
             destination.unlink()
         elif operation == "move" and not planned.source.exists():
             planned.source.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(destination, planned.source)
+            try:
+                move_no_replace(destination, planned.source)
+            except FileExistsError:
+                # A concurrent file owns the original name; retain both files.
+                continue
 
 
 def run_job(
@@ -455,6 +459,7 @@ def run_job(
             if not plans:
                 skipped += len(paths)
                 continue
+            group_start = len(journal.data["entries"]) if journal is not None else 0
             completed_group: list[tuple[PlannedFile, Path, str]] = []
             try:
                 for planned in plans:
@@ -481,22 +486,26 @@ def run_job(
                     reporter.event("file", date_source=planned.date_source, source=str(planned.source), destination=str(destination))
                     if config.operation != "preview":
                         destination.parent.mkdir(parents=True, exist_ok=True)
-                        if config.operation == "move":
-                            shutil.move(planned.source, destination)
+                        action = move_no_replace if config.operation == "move" else copy_no_replace
+                        if journal is not None:
+                            journal.perform(config.operation, planned.source, destination, digest, action)
                         else:
-                            shutil.copy2(planned.source, destination)
+                            action(planned.source, destination)
                         completed_group.append((planned, destination, digest))
                     if content_index is not None:
                         content_index.add(destination, digest, source_size)
                     if perceptual_index is not None and config.operation != "preview" and destination.suffix.lower() in IMAGE_EXTENSIONS:
                         perceptual_index.add(destination)
                     processed += 1
-            except Exception:
-                _rollback_group(completed_group, config.operation)
+            except BaseException:
+                if journal is not None:
+                    try:
+                        journal.rollback_since(group_start)
+                    except (OSError, ValueError):
+                        pass  # Retain recoverable entries if an original name is occupied.
+                else:
+                    _rollback_group(completed_group, config.operation)
                 raise
-            if journal is not None:
-                for planned, destination, digest in completed_group:
-                    journal.add(config.operation, planned.source, destination, digest)
             for live_video in live_videos if config.live_photo_videos in {"leave", "trash"} else []:
                 if config.live_photo_videos == "leave" or config.operation == "preview":
                     reporter.event("live_photo_video", action=config.live_photo_videos, source=str(live_video))
@@ -504,17 +513,16 @@ def run_job(
                     continue
                 if state_root is None or journal is None:
                     raise ValueError("Live Photo trash handling requires run history")
-                trash_destination = state_root / "trash" / journal.run_id / live_video.name
+                trash_destination = state_root / "trash" / journal.run_id / live_video.relative_to(config.source.resolve())
                 trash_destination.parent.mkdir(parents=True, exist_ok=True)
                 digest = _sha256(live_video)
-                shutil.move(live_video, trash_destination)
-                journal.add("move", live_video, trash_destination, digest)
+                journal.perform("move", live_video, trash_destination, digest, move_no_replace)
                 reporter.event("live_photo_video", action="trash", source=str(live_video), destination=str(trash_destination))
                 processed += 1
         if journal is not None:
             journal.finish()
         reporter.finish()
-    except Exception:
+    except BaseException:
         if journal is not None:
             journal.finish("failed")
         raise
