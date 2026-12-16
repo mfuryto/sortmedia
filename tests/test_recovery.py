@@ -55,11 +55,11 @@ from pathlib import Path
 from sortmedia.history import RunJournal, file_sha256
 from sortmedia.fileops import copy_no_replace
 root=Path(sys.argv[1]); source=root/'old.jpg'; journal=RunJournal(root/'.sortmedia','copy')
-def interrupted(src,dst,before_publish):
+def interrupted(src,dst,before_publish,**kwargs):
     def stop(staged):
         before_publish(staged)
         os._exit(24)
-    copy_no_replace(src,dst,before_publish=stop)
+    copy_no_replace(src,dst,before_publish=stop,**kwargs)
 journal.perform('copy',source,root/'new.jpg',file_sha256(source),interrupted)
 ''', root, 24)
             self.assertTrue(list(root.glob('.sortmedia-copy-*')))
@@ -189,11 +189,11 @@ apply_filename_normalization(root,[RenamePlan(root/'old.jpg',root/'new.jpg','tes
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);source=root/'source';target=root/'target';source.write_bytes(b'same')
             journal=RunJournal(root/'.sortmedia','copy')
-            def collision(src,dst,before_publish):
+            def collision(src,dst,before_publish,**kwargs):
                 def late(staged):
                     before_publish(staged)
                     target.write_bytes(b'same')
-                copy_no_replace(src,dst,before_publish=late)
+                copy_no_replace(src,dst,before_publish=late,**kwargs)
             with self.assertRaises(FileExistsError):journal.perform('copy',source,target,file_sha256(source),collision)
             journal.finish('failed');self.assertEqual(undo_run(root/'.sortmedia')[1],0)
             self.assertEqual(target.read_bytes(),b'same')

@@ -345,6 +345,25 @@ between filesystems use the same copy/publish step before removing the source.
 A filesystem or C library that does not support the required no-replace rename
 causes the operation to fail; Sortmedia does not fall back to overwriting.
 
+Copies are checked with SHA-256 while still staged and checked again after
+publication. Journaled operations use their recorded expected hash. A copy is
+not marked successful merely because the write returned without an error.
+For moves between filesystems, both source and published destination are read
+and verified again before the source is removed. File identity, size and
+modification/change timestamps are checked to detect replacements and edits
+while copying or verifying. Same-filesystem moves remain atomic renames;
+when an expected hash is supplied it is checked before the rename.
+
+An integrity mismatch stops the job, records the error in the journal, and
+retains the source. Scratch files from failures before publication are removed.
+If verification fails after publication, the published file is retained for
+inspection as well. Automatic group rollback is skipped on integrity errors to
+avoid discarding the only verified copy of an older source version. Undo also
+refuses to delete that copy when the source changed after an integrity failure.
+Resolve the reported conflict before retrying recovery. Verification adds extra
+reads; it does not provide a lock against arbitrary writes by other programs,
+nor a guarantee against later corruption or faulty storage reporting cached data.
+
 Live Photo videos sent to recoverable trash during sorting retain their path
 relative to the source beneath `.sortmedia/trash/<run-id>/`. Videos with the
 same name in different source folders therefore remain separate and undoable.

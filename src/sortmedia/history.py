@@ -11,7 +11,7 @@ import tempfile
 from typing import Callable
 import uuid
 
-from .fileops import move_no_replace, sync_directory
+from .fileops import IntegrityError, move_no_replace, sync_directory
 
 
 def file_sha256(path: Path) -> str:
@@ -99,7 +99,12 @@ class RunJournal:
             entry["publication_path"] = str(path.absolute())
             self._save()
 
-        action(source, destination, before_publish=publishing)
+        try:
+            action(source, destination, before_publish=publishing, expected_digest=digest)
+        except IntegrityError as error:
+            entry["integrity_error"] = str(error)
+            self._save()
+            raise
         entry["state"] = "applied"
         self._save()
 
@@ -196,6 +201,8 @@ def _plan_reverse(entries: list[dict], indices: list[int]) -> list[tuple[int, st
         action = None
         original_unchanged = matches(original, digest, entry.get("source_identity"))
         same_inode = current is not None and current["identity"] == entry.get("source_identity")
+        if entry.get("integrity_error") and operation == "copy" and owned and not original_unchanged:
+            raise ValueError(f"Cannot undo; source changed after an integrity failure: {source}")
         if pending and original_unchanged and (not owned or same_inode):
             action = "none"  # Publication never happened; leave unrelated targets alone.
         elif entry.get("undo_started") and current is None:
@@ -277,7 +284,7 @@ def _reverse_entries(run: dict, path: Path, indices: list[int]) -> int:
             def publishing(staged: Path) -> None:
                 entry["undo_destination_identity"] = _identity(staged)
                 _save_json(path, run)
-            move_no_replace(destination, source, before_publish=publishing)
+            move_no_replace(destination, source, before_publish=publishing, expected_digest=entry["sha256"])
         if action == "none" and entry.get("publication_path"):
             staging = Path(entry["publication_path"])
             if staging not in {source, destination} and staging.name.startswith(".sortmedia-copy-"):

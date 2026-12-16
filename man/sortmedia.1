@@ -318,3 +318,18 @@ file/directory changes are flushed with fsync; power-loss guarantees depend on
 the filesystem and storage. Do not delete normalization recovery files before
 undo completes. A process killed while copying may leave an unrecorded private
 .sortmedia-copy-* scratch file without removing the original.
+
+.SH COPY INTEGRITY
+Copied bytes are checked with SHA-256 before publication and again afterward.
+Journaled operations use the recorded expected hash. Cross-filesystem moves
+re-read and verify both source and destination before removing the source.
+File identity, size and modification/change timestamps detect replacement or
+mutation during copying and verification. Same-filesystem moves use rename,
+checking a supplied expected hash before execution.
+.PP
+Integrity failure stops the job and is recorded in the journal. The source is
+retained. Unpublished scratch files are removed; already-published files are
+retained for inspection. Automatic group rollback is skipped on integrity
+errors. Undo refuses to delete a verified copy if its source changed after an
+integrity failure. These checks add reads and do not lock out arbitrary writes
+by other programs or protect against later storage corruption.
