@@ -1,0 +1,33 @@
+# Publishing the prepared 1.0.0 candidate
+
+This is a maintainer checklist, not authorization to publish. Source metadata
+is prepared as 1.0.0 while the published release remains 0.4.0.
+
+1. Confirm all checks pass on the exact final `main` commit. Use only `main`
+   and `staging`; synchronize their contents after merging the reviewed PR.
+2. Review the `pre-1.0-verification` artifact: the real-ExifTool large preview,
+   the larger copy/move/undo sample, durable journal measurements and the private
+   genuinely-full-filesystem report must pass. Do not count skipped system
+   checks as evidence.
+3. Review the larger local 3,000-file write profile and documented journal cost.
+   Accept the supported scope and avoid promising unlimited library throughput,
+   NAS semantics or power-loss guarantees that were not verified.
+4. Confirm the published 0.4.0 DEB installed and upgraded to 1.0.0 in Debian CI,
+   installed `sortmedia --version` reports the candidate version, all package
+   formats build, and notes/readiness documentation are included.
+5. Review `CHANGELOG.md` as the release description and the recovery guidance.
+   Keep personal library/configuration paths and private metadata out of notes
+   and artifacts.
+6. Obtain explicit authorization to publish. Until then do not create a release,
+   publish a `v1.0.0` tag or upload DEB/release assets.
+7. After authorization, tag the verified commit as `v1.0.0`, build packages from
+   that exact tree, generate SHA-256 checksums and publish the approved assets
+   with the prepared release notes. Verify asset version/checksums and download
+   links after publication.
+8. Update the README's latest-published installation example and the prepared
+   status labels in documentation to reflect the actual publication. Preserve
+   0.4.0 release history and the measured verification evidence.
+
+CI builds candidates for validation; creating those artifacts is not the same
+as publishing a new DEB release. Do not reuse a stale local `dist/` directory as
+release input without confirming every asset came from the verified commit.

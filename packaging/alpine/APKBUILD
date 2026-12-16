@@ -1,5 +1,5 @@
 pkgname=sortmedia
-pkgver=0.4.0
+pkgver=1.0.0
 pkgrel=0
 pkgdesc="Sort photos and videos using recording metadata"
 url="https://github.com/mfuryto/sortmedia"
@@ -18,6 +18,9 @@ package() {
     install -m 644 "$builddir"/src/sortmedia/*.py "$pkgdir/usr/lib/sortmedia/src/sortmedia/"
     ln -s ../lib/sortmedia/bin/sortmedia "$pkgdir/usr/bin/sortmedia"
     install -Dm644 "$builddir/man/sortmedia.1" "$pkgdir/usr/share/man/man1/sortmedia.1"
+    install -Dm644 "$builddir/README.md" "$pkgdir/usr/share/doc/sortmedia/README.md"
+    install -Dm644 "$builddir/CHANGELOG.md" "$pkgdir/usr/share/doc/sortmedia/CHANGELOG.md"
+    cp -R "$builddir/docs" "$pkgdir/usr/share/doc/sortmedia/docs"
     install -Dm644 "$builddir/LICENSE" "$pkgdir/usr/share/licenses/sortmedia/LICENSE"
 }
 

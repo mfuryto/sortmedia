@@ -1,0 +1,65 @@
+{
+  "status": "passed",
+  "source_version": "1.0.0",
+  "metadata": "simulated",
+  "preview_files": 450,
+  "files_per_apply": 450,
+  "operations": [
+    "copy",
+    "move",
+    "undo"
+  ],
+  "filesystem": {
+    "total": 980666998784,
+    "used": 194524766208,
+    "free": 745154195456
+  },
+  "peak_rss_kib": 40808,
+  "timings": {
+    "create_library_seconds": 0.016,
+    "large_preview_seconds": 1.489,
+    "copy_seconds": 4.993,
+    "copy_undo_seconds": 4.31,
+    "move_seconds": 4.472,
+    "move_undo_seconds": 3.812
+  },
+  "journal": {
+    "copy_seconds": {
+      "calls": 1352,
+      "completed": 1352,
+      "seconds": 2.723,
+      "cumulative_bytes": 208115895,
+      "peak_snapshot_bytes": 307288,
+      "wall_fraction": 0.5454
+    },
+    "copy_undo_seconds": {
+      "calls": 1351,
+      "completed": 1351,
+      "seconds": 3.607,
+      "cumulative_bytes": 510115068,
+      "peak_snapshot_bytes": 447768,
+      "wall_fraction": 0.8369
+    },
+    "move_seconds": {
+      "calls": 1352,
+      "completed": 1352,
+      "seconds": 2.616,
+      "cumulative_bytes": 205004145,
+      "peak_snapshot_bytes": 302788,
+      "wall_fraction": 0.585
+    },
+    "move_undo_seconds": {
+      "calls": 1351,
+      "completed": 1351,
+      "seconds": 3.39,
+      "cumulative_bytes": 457424568,
+      "peak_snapshot_bytes": 374268,
+      "wall_fraction": 0.8893
+    }
+  },
+  "journal_metric_scope": "Atomic JSON snapshot serialization/write/fsync/replace and directory fsync; cumulative logical bytes, not physical device writes",
+  "provenance": {
+    "journal_sha256": "45b2e1f552a9bd9ae10311d1d0bb653e1af3e03c2ef403050711135eb5c007d8",
+    "notes": "Comparison run with prepared 1.0.0 metadata; same journal implementation as the 3000-file baseline."
+  }
+}

@@ -1,5 +1,5 @@
 Name:           sortmedia
-Version:        0.4.0
+Version:        1.0.0
 Release:        1%{?dist}
 Summary:        Sort photos and videos using recording metadata
 License:        MIT
@@ -31,12 +31,15 @@ install -m 644 README.md %{buildroot}%{_docdir}/sortmedia/
 
 %files
 %license LICENSE
-%doc README.md
+%doc README.md CHANGELOG.md docs
 %{_bindir}/sortmedia
 %{_libdir}/sortmedia/
 %{_mandir}/man1/sortmedia.1*
 
 %changelog
+* Wed Dec 16 2026 Mikal Furyto <mfuryto@users.noreply.github.com> - 1.0.0-1
+- Prepare verified transfers, recoverable history, companion groups and concurrency protection
+
 * Sun Nov 15 2026 Mikal Furyto <mfuryto@users.noreply.github.com> - 0.4.0-1
 - Improve filename date parsing with explicit regional order and validated normalization
 

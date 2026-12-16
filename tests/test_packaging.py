@@ -32,6 +32,8 @@ class InstalledPackageTests(unittest.TestCase):
                 env={**os.environ, 'PREFIX': str(prefix)},
                 check=True, capture_output=True,
             )
+            self.assertTrue((prefix / 'share/doc/sortmedia/CHANGELOG.md').is_file())
+            self.assertTrue((prefix / 'share/doc/sortmedia/docs/RELEASE_READINESS.md').is_file())
             self.assert_installed_command(
                 prefix / 'bin/sortmedia', prefix / 'lib/sortmedia/src/sortmedia',
             )
@@ -42,9 +44,10 @@ class InstalledPackageTests(unittest.TestCase):
             root = Path(directory)
             project = root / 'project'
             project.mkdir()
-            for name in ('src', 'bin', 'man', 'scripts', 'packaging'):
+            for name in ('src', 'bin', 'man', 'scripts', 'packaging', 'docs'):
                 shutil.copytree(ROOT / name, project / name)
             shutil.copy2(ROOT / 'README.md', project / 'README.md')
+            shutil.copy2(ROOT / 'CHANGELOG.md', project / 'CHANGELOG.md')
             subprocess.run(
                 ['./scripts/build-deb.sh'], cwd=project,
                 check=True, capture_output=True,
@@ -55,6 +58,8 @@ class InstalledPackageTests(unittest.TestCase):
                 ['dpkg-deb', '-x', str(package), str(installed)],
                 check=True, capture_output=True,
             )
+            self.assertTrue((installed / 'usr/share/doc/sortmedia/CHANGELOG.md').is_file())
+            self.assertTrue((installed / 'usr/share/doc/sortmedia/docs/RELEASE_READINESS.md').is_file())
             self.assert_installed_command(
                 installed / 'usr/bin/sortmedia',
                 installed / 'usr/lib/sortmedia/src/sortmedia',

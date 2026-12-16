@@ -8,6 +8,7 @@ from pathlib import Path
 import resource
 import shutil
 import struct
+import sys
 import tempfile
 import time
 from unittest.mock import patch
@@ -17,6 +18,7 @@ from sortmedia import __version__
 from sortmedia.config import JobConfig
 from sortmedia.core import run_job
 from sortmedia.history import undo_run
+from sortmedia import history
 from sortmedia.reporting import QuietReporter
 
 
@@ -61,11 +63,32 @@ def main():
     if args.metadata == 'exiftool' and not shutil.which('exiftool'):
         parser.error('ExifTool is unavailable; use --metadata simulated to isolate filesystem/planning verification')
     measurements = {}
-    def timed(name, function):
+    journal_measurements = {}
+    phase = None
+    save_json = history._save_json
+    def measured_save(path, data):
+        stats = journal_measurements.setdefault(phase, dict(calls=0, completed=0, seconds=0.0, cumulative_bytes=0, peak_snapshot_bytes=0))
+        stats['calls'] += 1
         start = time.monotonic()
-        result = function()
-        measurements[name] = round(time.monotonic() - start, 3)
-        return result
+        try:
+            result = save_json(path, data)
+            size = path.stat().st_size
+            stats['completed'] += 1
+            stats['cumulative_bytes'] += size
+            stats['peak_snapshot_bytes'] = max(stats['peak_snapshot_bytes'], size)
+            return result
+        finally:
+            stats['seconds'] += time.monotonic() - start
+    def timed(name, function):
+        nonlocal phase
+        phase = name
+        print(f"Verifying {name}...", file=sys.stderr, flush=True)
+        start = time.monotonic()
+        try:
+            return function()
+        finally:
+            measurements[name] = round(time.monotonic() - start, 3)
+            phase = None
     with tempfile.TemporaryDirectory(prefix='sortmedia-verify-', dir=args.work_dir) as directory:
         root = Path(directory)
         timed('create_library_seconds', lambda: library(root/'large', args.groups))
@@ -75,7 +98,7 @@ def main():
             return {path:{'DateTimeOriginal':'2024:01:02 03:04:05'} for path in paths}
         from contextlib import nullcontext
         metadata = patch('sortmedia.core.metadata_for_files', side_effect=simulated) if args.metadata == 'simulated' else nullcontext()
-        with metadata:
+        with metadata, patch('sortmedia.history._save_json', side_effect=measured_save):
             result = timed('large_preview_seconds', lambda: run_job(config,root/'state',QuietReporter()))
             require(result == (args.groups*3,0), f'Unexpected large preview counts: {result}')
             require(manifest(root/'large') == original, 'Preview changed input media')
@@ -100,7 +123,11 @@ def main():
         report = dict(status='passed',source_version=__version__,metadata=args.metadata,
                       preview_files=len(original),files_per_apply=len(sample),operations=['copy','move','undo'],
                       filesystem=shutil.disk_usage(root)._asdict(),peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-                      timings=measurements)
+                      timings=measurements, journal=journal_measurements,
+                      journal_metric_scope='Atomic JSON snapshot serialization/write/fsync/replace and directory fsync; cumulative logical bytes, not physical device writes')
+        for name, stats in journal_measurements.items():
+            stats['seconds'] = round(stats['seconds'], 3)
+            stats['wall_fraction'] = round(stats['seconds'] / max(measurements[name], 0.001), 4)
     text = json.dumps(report,indent=2)+'\n'
     if args.report:
         args.report.write_text(text)
