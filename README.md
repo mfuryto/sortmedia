@@ -236,6 +236,26 @@ templates are rendered.
 Start with `operation = "preview"`. Change it to `copy` or `move` only after
 reviewing the planned operations. Existing files are never overwritten.
 
+Before changing any files, sorting builds a complete in-memory execution plan
+for that job, including companion groups and Live Photo trash operations.
+Preview and execution use the same planning rules and reserved destination
+names. Preflight checks every planned transfer for source changes, destination
+collisions and file/directory conflicts, filesystem name limits, required
+permissions, and estimated free space per filesystem. Copy sizes and
+cross-filesystem move sizes are added together; same-filesystem renames need
+no additional media-copy capacity. Preview uses the conservative copy estimate.
+The full plan is checked again before creating run history or transferring media.
+
+Planning and preview create no destination directories or run history. A known
+error in a later group stops the job before the first group changes. Space and
+permission checks describe the current environment; quotas, metadata overhead,
+and concurrent changes can still cause runtime failures. Runtime no-overwrite,
+SHA-256 verification, group rollback and recoverable history remain active.
+An error during execution can leave earlier completed groups in place; use run
+history to undo them. Each configuration passed on the command line is a
+separate job, and a later invocation rebuilds its plan from the current files.
+
+
 Related files with the same base name are handled as one companion group. This
 includes RAW+JPEG pairs, Apple Live Photo image+video pairs, and `.xmp`, `.aae`,
 or `.thm` sidecars. Every companion keeps its original bytes and metadata while

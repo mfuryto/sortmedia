@@ -10,6 +10,8 @@ import subprocess
 from typing import Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import os
+import shutil
+import uuid
 
 from .companions import (MEDIA_EXTENSIONS, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, SIDECAR_EXTENSIONS, CompanionMember, group_members, allocate_names)
 from .exclusions import iter_source_paths
@@ -407,14 +409,112 @@ def _rollback_group(
                 continue
 
 
-def run_job(
+@dataclass(frozen=True)
+class PlannedAction:
+    file: PlannedFile
+    operation: str
+    digest: str
+    size: int
+    identity: tuple[int, int, int, int]
+    trash: bool = False
+
+
+@dataclass(frozen=True)
+class PlannedGroup:
+    actions: tuple[PlannedAction, ...]
+
+
+@dataclass(frozen=True)
+class JobPlan:
+    groups: tuple[PlannedGroup, ...]
+    skipped: int
+    events: tuple[tuple[str, tuple[tuple[str, object], ...]], ...]
+    state_root: Path | None
+    run_id: str
+    operation: str
+
+
+def _source_identity(path: Path) -> tuple[int, int, int, int]:
+    info = path.lstat()
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"Source is no longer a regular file: {path}")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def _existing_directory(path: Path) -> Path:
+    current = path
+    while not current.exists():
+        if current.is_symlink():
+            raise ValueError(f"Dangling directory symlink: {current}")
+        current = current.parent
+    if not current.is_dir():
+        raise ValueError(f"Not a directory: {current}")
+    return current
+
+
+def validate_job_plan(plan: JobPlan) -> None:
+    """Read-only preflight. Runtime no-replace and integrity checks remain required."""
+    all_targets = {action.file.destination for group in plan.groups for action in group.actions}
+    for target in all_targets:
+        if any(parent in all_targets for parent in target.parents):
+            raise ValueError(f"Planned file is also needed as a directory: {target}")
+    capacity: dict[int, tuple[Path, int]] = {}
+    destinations: set[tuple[Path, str]] = set()
+    existing_names: dict[Path, set[str]] = {}
+    for group in plan.groups:
+        for action in group.actions:
+            source, destination = action.file.source, action.file.destination
+            if _source_identity(source) != action.identity or _sha256(source) != action.digest:
+                raise ValueError(f"Source changed after planning: {source}")
+            if not os.access(source, os.R_OK):
+                raise PermissionError(f"Source is not readable: {source}")
+            if action.operation == "move" and not os.access(source.parent, os.W_OK | os.X_OK):
+                raise PermissionError(f"Source directory is not writable: {source.parent}")
+            parent = _existing_directory(destination.parent)
+            if not os.access(parent, os.W_OK | os.X_OK):
+                raise PermissionError(f"Destination directory is not writable: {parent}")
+            # Resolving again detects a redirected parent between planning and execution.
+            if destination.parent.resolve() != destination.parent:
+                raise ValueError(f"Destination directory changed or contains a symlink: {destination.parent}")
+            key = (destination.parent, destination.name.casefold())
+            if key in destinations or os.path.lexists(destination):
+                raise FileExistsError(f"Planned destination is occupied: {destination}")
+            if destination.parent not in existing_names:
+                existing_names[destination.parent] = {
+                    path.name.casefold() for path in destination.parent.iterdir()
+                } if destination.parent.is_dir() else set()
+            if destination.name.casefold() in existing_names[destination.parent]:
+                raise FileExistsError(f"Planned destination is occupied: {destination}")
+            destinations.add(key)
+            name_max = os.pathconf(parent, "PC_NAME_MAX")
+            path_max = os.pathconf(parent, "PC_PATH_MAX")
+            if any(len(os.fsencode(part)) > name_max for part in destination.relative_to(parent).parts) or len(os.fsencode(destination)) >= path_max:
+                raise ValueError(f"Destination exceeds filesystem name or path limits: {destination}")
+            device = parent.stat().st_dev
+            required = action.size if action.operation == "copy" or action.identity[0] != device else 0
+            location, total = capacity.get(device, (parent, 0))
+            capacity[device] = location, total + required
+    if plan.state_root is not None and any(group.actions for group in plan.groups):
+        parent = _existing_directory(plan.state_root / "history")
+        if not os.access(parent, os.W_OK | os.X_OK):
+            raise PermissionError(f"History directory is not writable: {parent}")
+    for location, required in capacity.values():
+        free = shutil.disk_usage(location).free
+        if required > free:
+            raise OSError(f"Insufficient space on {location}: need {required} bytes, available {free}")
+
+
+def plan_job(
     config: JobConfig,
     state_root: Path | None = None,
     reporter: Reporter | None = None,
-) -> tuple[int, int]:
+) -> JobPlan:
     if not config.source.is_dir():
         raise ValueError(f"Source directory does not exist: {config.source}")
-    processed = skipped = 0
+    skipped = 0
+    planned_groups: list[PlannedGroup] = []
+    events: list[tuple[str, dict[str, object]]] = []
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     reporter = reporter or ConsoleReporter()
     groups: dict[tuple[Path, str], list[Path]] = {}
     sources = list(media_files(config, reporter))
@@ -443,95 +543,110 @@ def run_job(
     perceptual_index = PerceptualIndex(config.destination, excluded) if config.perceptual_duplicates else None
     reserved: set[Path] = set()
     known_groups: dict[tuple, Path] = {}
-    journal = None
-    if config.operation in {"copy", "move"} and state_root is not None:
-        journal = RunJournal(state_root, config.operation)
-
-    try:
-        total_groups = len(groups)
-        for group_number, paths in enumerate(groups.values(), start=1):
-            reporter.progress(group_number, total_groups)
-            live_videos = confirmed_live_photo_videos(paths, metadata_cache)
-            planned_paths = (
-                [path for path in paths if path not in live_videos]
-                if config.live_photo_videos in {"leave", "trash"}
-                else paths
-            )
-            members = group_members(planned_paths)
-            included = {member.source for member in members}
-            excluded_companions = [member for member in group_members(paths) if member.source not in included]
-            digests = {member.source: _sha256(member.source) for member in members}
-            fingerprint = tuple(sorted((member.suffix, digests[member.source]) for member in members))
-            duplicate = None
-            method = "sha256-group" if len(members) > 1 else "sha256"
+    for group_number, paths in enumerate(groups.values(), start=1):
+        reporter.stage_progress("Planning groups", group_number, len(groups))
+        live_videos = confirmed_live_photo_videos(paths, metadata_cache)
+        planned_paths = (
+            [path for path in paths if path not in live_videos]
+            if config.live_photo_videos in {"leave", "trash"}
+            else paths
+        )
+        members = group_members(planned_paths)
+        included = {member.source for member in members}
+        excluded_companions = [member for member in group_members(paths) if member.source not in included]
+        digests = {member.source: _sha256(member.source) for member in members}
+        fingerprint = tuple(sorted((member.suffix, digests[member.source]) for member in members))
+        duplicate = None
+        method = "sha256-group" if len(members) > 1 else "sha256"
+        if content_index is not None:
+            duplicate = known_groups.get(fingerprint) or content_index.find_group(members, digests)
+        # Similarity alone cannot justify splitting or dropping a companion group.
+        if duplicate is None and perceptual_index is not None and len(members) == 1 and members[0].source.suffix.lower() in IMAGE_EXTENSIONS:
+            duplicate = perceptual_index.find(members[0].source)
+            method = "perceptual"
+        if duplicate is not None:
+            events.append(("duplicate", dict(method=method, source=str(members[0].source), existing=str(duplicate))))
+            skipped += len(members)
+            plans = []
+        else:
+            plans = plan_group(planned_paths, config, metadata_cache, reserved=reserved, members=members)
+            if not plans:
+                skipped += len(members) + len(excluded_companions)
+                continue
+        actions: list[PlannedAction] = []
+        for planned in plans:
+            if planned.destination == planned.source:
+                skipped += 1
+                continue
+            identity = _source_identity(planned.source)
+            actions.append(PlannedAction(planned, "copy" if config.operation == "preview" else config.operation,
+                                         digests[planned.source], identity[2], identity))
             if content_index is not None:
-                duplicate = known_groups.get(fingerprint) or content_index.find_group(members, digests)
-            # Similarity alone cannot justify splitting or dropping a companion group.
-            if duplicate is None and perceptual_index is not None and len(members) == 1 and members[0].source.suffix.lower() in IMAGE_EXTENSIONS:
-                duplicate = perceptual_index.find(members[0].source)
-                method = "perceptual"
-            if duplicate is not None:
-                reporter.event("duplicate", method=method, source=str(members[0].source), existing=str(duplicate))
-                skipped += len(members)
-                plans = []
-            else:
-                plans = plan_group(planned_paths, config, metadata_cache, reserved=reserved, members=members)
-                if not plans:
-                    skipped += len(members) + len(excluded_companions)
-                    continue
+                content_index.add(planned.destination, digests[planned.source], identity[2])
+            if perceptual_index is not None and planned.source.suffix.lower() in IMAGE_EXTENSIONS:
+                perceptual_index.add(planned.source)
+        if plans and content_index is not None:
+            known_groups[fingerprint] = plans[0].destination
+        for member in excluded_companions:
+            source = member.source
+            if config.live_photo_videos == "leave":
+                events.append(("live_photo_video", dict(action="leave", source=str(source))))
+                skipped += 1
+                continue
+            if state_root is None:
+                raise ValueError("Live Photo trash handling requires run history")
+            destination = state_root.resolve() / "trash" / run_id / source.relative_to(config.source.resolve())
+            identity = _source_identity(source)
+            actions.append(PlannedAction(PlannedFile(source, destination, "live-photo"), "move",
+                                         _sha256(source), identity[2], identity, trash=True))
+        planned_groups.append(PlannedGroup(tuple(actions)))
+    plan = JobPlan(tuple(planned_groups), skipped, tuple((kind, tuple(values.items())) for kind, values in events),
+                   state_root.resolve() if state_root is not None else None, run_id, config.operation)
+    validate_job_plan(plan)
+    return plan
+
+
+def execute_job_plan(plan: JobPlan, reporter: Reporter | None = None) -> tuple[int, int]:
+    reporter = reporter or ConsoleReporter()
+    # Revalidate the entire plan before creating the journal or changing any media.
+    validate_job_plan(plan)
+    for kind, values in plan.events:
+        reporter.event(kind, **dict(values))
+    processed = 0
+    journal = None
+    if plan.operation != "preview" and plan.state_root is not None:
+        journal = RunJournal(plan.state_root, plan.operation, run_id=plan.run_id)
+    try:
+        for number, group in enumerate(plan.groups, start=1):
+            reporter.progress(number, len(plan.groups))
             group_start = len(journal.data["entries"]) if journal is not None else 0
-            completed_group: list[tuple[PlannedFile, Path, str]] = []
+            completed: list[tuple[PlannedFile, Path, str]] = []
             try:
-                for planned in plans:
-                    destination = planned.destination
-                    if planned.destination == planned.source:
-                        skipped += 1
-                        continue
-                    digest = digests[planned.source]
-                    source_size = planned.source.stat().st_size
-                    reporter.event("file", date_source=planned.date_source, source=str(planned.source), destination=str(destination))
-                    if config.operation != "preview":
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        action = move_no_replace if config.operation == "move" else copy_no_replace
+                for action in group.actions:
+                    planned = action.file
+                    if action.trash:
+                        reporter.event("live_photo_video", action="trash", source=str(planned.source), destination=str(planned.destination))
+                    else:
+                        reporter.event("file", date_source=planned.date_source, source=str(planned.source), destination=str(planned.destination))
+                    if plan.operation != "preview":
+                        planned.destination.parent.mkdir(parents=True, exist_ok=True)
+                        transfer = move_no_replace if action.operation == "move" else copy_no_replace
                         if journal is not None:
-                            journal.perform(config.operation, planned.source, destination, digest, action)
+                            journal.perform(action.operation, planned.source, planned.destination, action.digest, transfer)
                         else:
-                            action(planned.source, destination, expected_digest=digest)
-                        completed_group.append((planned, destination, digest))
-                    if content_index is not None:
-                        content_index.add(destination, digest, source_size)
-                    if perceptual_index is not None and config.operation != "preview" and destination.suffix.lower() in IMAGE_EXTENSIONS:
-                        perceptual_index.add(destination)
+                            transfer(planned.source, planned.destination, expected_digest=action.digest)
+                        completed.append((planned, planned.destination, action.digest))
                     processed += 1
             except BaseException as error:
-                if isinstance(error, IntegrityError):
-                    # Keep all versions for inspection; deleting a verified copy
-                    # could lose the old contents of a concurrently changed source.
-                    raise
-                if journal is not None:
-                    try:
-                        journal.rollback_since(group_start)
-                    except (OSError, ValueError):
-                        pass  # Retain recoverable entries if an original name is occupied.
-                else:
-                    _rollback_group(completed_group, config.operation)
+                if not isinstance(error, IntegrityError):
+                    if journal is not None:
+                        try:
+                            journal.rollback_since(group_start)
+                        except (OSError, ValueError):
+                            pass  # Retain journal entries if an original path is occupied.
+                    else:
+                        _rollback_group(completed, plan.operation)
                 raise
-            if plans and content_index is not None:
-                known_groups[fingerprint] = plans[0].destination
-            for excluded_companion in excluded_companions:
-                live_video = excluded_companion.source
-                if config.live_photo_videos == "leave" or config.operation == "preview":
-                    reporter.event("live_photo_video", action=config.live_photo_videos, source=str(live_video))
-                    skipped += 1
-                    continue
-                if state_root is None or journal is None:
-                    raise ValueError("Live Photo trash handling requires run history")
-                trash_destination = state_root / "trash" / journal.run_id / live_video.relative_to(config.source.resolve())
-                trash_destination.parent.mkdir(parents=True, exist_ok=True)
-                digest = _sha256(live_video)
-                journal.perform("move", live_video, trash_destination, digest, move_no_replace)
-                reporter.event("live_photo_video", action="trash", source=str(live_video), destination=str(trash_destination))
-                processed += 1
         if journal is not None:
             journal.finish()
         reporter.finish()
@@ -539,4 +654,10 @@ def run_job(
         if journal is not None:
             journal.finish("failed")
         raise
-    return processed, skipped
+    return processed, plan.skipped
+
+
+def run_job(config: JobConfig, state_root: Path | None = None,
+            reporter: Reporter | None = None) -> tuple[int, int]:
+    reporter = reporter or ConsoleReporter()
+    return execute_job_plan(plan_job(config, state_root, reporter), reporter)

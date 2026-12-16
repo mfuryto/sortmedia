@@ -61,15 +61,20 @@ def _lock(path: Path):
 
 
 class RunJournal:
-    def __init__(self, state_root: Path, operation: str) -> None:
+    def __init__(self, state_root: Path, operation: str, *, run_id: str | None = None) -> None:
+        if run_id is not None and (Path(run_id).name != run_id or run_id in {"", ".", ".."}):
+            raise ValueError("Invalid run ID")
         self.state_root = state_root
         self.history_dir = state_root / "history"
         self.history_dir.mkdir(parents=True, exist_ok=True)
         sync_directory(self.history_dir.parent)
         sync_directory(self.history_dir.parent.parent)
-        self.run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
+        self.run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
         self.path = self.history_dir / f"{self.run_id}.json"
         self._lock_stream = _lock(self.path)
+        if self.path.exists() or self.path.is_symlink():
+            self.close()
+            raise FileExistsError(f"Run history already exists: {self.path}")
         self.data = {
             "schema_version": 2, "run_id": self.run_id, "started_at": _now(),
             "operation": operation, "status": "running", "entries": [],
