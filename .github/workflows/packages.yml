@@ -23,7 +23,7 @@ jobs:
 
   rpm:
     runs-on: ubuntu-latest
-    container: fedora:latest
+    container: public.ecr.aws/docker/library/fedora:latest
     steps:
       - uses: actions/checkout@v4
       - run: dnf install -y rpm-build python3 python3-pillow perl-Image-ExifTool tar gzip findutils
@@ -36,7 +36,7 @@ jobs:
 
   arch:
     runs-on: ubuntu-latest
-    container: archlinux:latest
+    container: public.ecr.aws/docker/library/archlinux:latest
     steps:
       - uses: actions/checkout@v4
       - run: pacman -Syu --noconfirm base-devel python python-pillow perl-image-exiftool
@@ -51,7 +51,7 @@ jobs:
 
   alpine:
     runs-on: ubuntu-latest
-    container: alpine:latest
+    container: public.ecr.aws/docker/library/alpine:latest
     steps:
       - uses: actions/checkout@v4
       - run: apk add alpine-sdk python3 py3-pillow exiftool

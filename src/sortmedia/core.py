@@ -13,7 +13,7 @@ import os
 
 from .exclusions import iter_source_paths
 from .filename_dates import parse_filename_date, validate_date_order
-from .fileops import copy_no_replace, move_no_replace
+from .fileops import IntegrityError, copy_no_replace, move_no_replace
 from .config import JobConfig
 from .history import RunJournal
 from .reporting import ConsoleReporter, Reporter
@@ -490,14 +490,18 @@ def run_job(
                         if journal is not None:
                             journal.perform(config.operation, planned.source, destination, digest, action)
                         else:
-                            action(planned.source, destination)
+                            action(planned.source, destination, expected_digest=digest)
                         completed_group.append((planned, destination, digest))
                     if content_index is not None:
                         content_index.add(destination, digest, source_size)
                     if perceptual_index is not None and config.operation != "preview" and destination.suffix.lower() in IMAGE_EXTENSIONS:
                         perceptual_index.add(destination)
                     processed += 1
-            except BaseException:
+            except BaseException as error:
+                if isinstance(error, IntegrityError):
+                    # Keep all versions for inspection; deleting a verified copy
+                    # could lose the old contents of a concurrently changed source.
+                    raise
                 if journal is not None:
                     try:
                         journal.rollback_since(group_start)
