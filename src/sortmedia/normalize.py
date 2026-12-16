@@ -8,6 +8,7 @@ import uuid
 
 from .companions import group_members
 from .exclusions import iter_source_paths
+from .locking import locked_directory
 from .filename_dates import parse_filename_date
 from .config import JobConfig
 from .core import (
@@ -59,6 +60,7 @@ def _render_base(path: Path, recorded: datetime, config: JobConfig) -> str:
 
 
 
+@locked_directory
 def plan_filename_normalization(
     root: Path,
     config: JobConfig,
@@ -129,6 +131,7 @@ def plan_filename_normalization(
     return sorted(plans, key=lambda plan: plan.source), len(considered)
 
 
+@locked_directory
 def apply_filename_normalization(
     root: Path,
     plans: list[RenamePlan],

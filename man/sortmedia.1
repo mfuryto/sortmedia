@@ -281,6 +281,18 @@ This also applies to filename normalization and Live Photo scanning. Inspect
 reported files before retrying. A successful read without a capture date still
 uses filename and filesystem date fallback. Filenames containing line breaks
 cannot be passed safely to ExifTool and are rejected.
+.PP
+Sortmedia locks destination trees from discovery and planning through execution,
+rollback and journal completion. Jobs using the same, parent or child directory
+fail immediately with an error; retry after the active job finishes. Symlink
+aliases and nonexistent destinations are covered. Independent sibling trees can
+run concurrently. Move sources and Live Photo trash areas are locked too.
+Preview, filename normalization, Live Photo maintenance, trash purge and undo
+respect the same locks. Locks are released automatically on errors and process
+termination. Persistent tokens in /tmp/sortmedia-directory-locks-v1 are not
+stale active locks and must not be removed while jobs run. Locking coordinates
+cooperating processes sharing the registry on one host; it does not coordinate
+other hosts, external applications or alternative bind-mount aliases.
 .SH EXIT STATUS
 .B 0
 indicates success.
