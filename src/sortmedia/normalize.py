@@ -6,13 +6,13 @@ from pathlib import Path
 from typing import Callable
 import uuid
 
+from .companions import group_members
 from .exclusions import iter_source_paths
 from .filename_dates import parse_filename_date
 from .config import JobConfig
 from .core import (
     IMAGE_EXTENSIONS,
     MEDIA_EXTENSIONS,
-    SIDECAR_EXTENSIONS,
     metadata_for_files,
     recorded_date,
 )
@@ -57,17 +57,6 @@ def _render_base(path: Path, recorded: datetime, config: JobConfig) -> str:
     return rendered
 
 
-def _sidecars(media: list[Path]) -> list[Path]:
-    stems = {path.stem.casefold() for path in media}
-    names = {path.name.casefold() for path in media}
-    result: list[Path] = []
-    for path in media[0].parent.iterdir():
-        if path.is_symlink() or not path.is_file() or path.suffix.lower() not in SIDECAR_EXTENSIONS:
-            continue
-        base = path.name[: -len(path.suffix)].casefold()
-        if base in stems or base in names:
-            result.append(path.resolve())
-    return sorted(result)
 
 
 def plan_filename_normalization(
@@ -117,12 +106,13 @@ def plan_filename_normalization(
             primary, config.timezone, metadata.get(primary.resolve(), {}), config.filename_date_order
         )
         target_base = _render_base(primary, recorded, config)
-        companions = paths + _sidecars(paths)
-        for source in companions:
+        members = group_members(paths)
+        for member in members:
+            source = member.source
             if source in considered:
                 continue
             considered.add(source)
-            destination = source.with_name(target_base + source.suffix.lower())
+            destination = source.with_name(target_base + member.suffix)
             if destination != source:
                 plans.append(RenamePlan(source, destination, date_source))
         if progress:
