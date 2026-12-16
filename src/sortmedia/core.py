@@ -4,9 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
-import json
 from pathlib import Path
-import subprocess
 from typing import Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import os
@@ -18,6 +16,7 @@ from .exclusions import iter_source_paths
 from .filename_dates import parse_filename_date, validate_date_order
 from .fileops import IntegrityError, copy_no_replace, move_no_replace
 from .config import JobConfig
+from .metadata import MetadataError, metadata_for_files
 from .history import RunJournal
 from .reporting import ConsoleReporter, Reporter
 
@@ -120,32 +119,6 @@ def _parse_metadata_date(value: object) -> datetime | None:
         except ValueError:
             pass
     return None
-
-
-def metadata_for_files(paths: list[Path]) -> dict[Path, dict[str, object]]:
-    if not paths:
-        return {}
-    try:
-        result = subprocess.run(
-            ["exiftool", "-json", "-api", "QuickTimeUTC=1", "-@", "-"],
-            check=True,
-            capture_output=True,
-            text=True,
-            input="\n".join(str(path.resolve()) for path in paths) + "\n",
-        )
-    except FileNotFoundError as error:
-        raise RuntimeError("ExifTool is not installed or is not available in PATH") from error
-    except subprocess.CalledProcessError as error:
-        return {}
-    try:
-        values = json.loads(result.stdout)
-        return {
-            Path(str(value["SourceFile"])).resolve(): value
-            for value in values
-            if isinstance(value, dict) and "SourceFile" in value
-        }
-    except (json.JSONDecodeError, TypeError, KeyError):
-        return {}
 
 
 def metadata_for(path: Path) -> dict[str, object]:

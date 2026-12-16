@@ -273,11 +273,20 @@ Use
 .B operation = "preview"
 before copy or move. Existing files are never overwritten. System-wide
 installation does not bypass Linux permissions on source or destination files.
+.PP
+Metadata date fallback is allowed only after a successful ExifTool read.
+Process errors, warnings, invalid JSON, or incomplete file records stop the job
+before media or run history changes. Diagnostics identify the file or batch.
+This also applies to filename normalization and Live Photo scanning. Inspect
+reported files before retrying. A successful read without a capture date still
+uses filename and filesystem date fallback. Filenames containing line breaks
+cannot be passed safely to ExifTool and are rejected.
 .SH EXIT STATUS
 .B 0
 indicates success.
 .B 1
-indicates a configuration, filesystem, or program error.
+indicates a configuration, filesystem, metadata, or program error. Errors remain
+visible with --quiet; --json emits an error event instead of a success summary.
 .SH DEPENDENCIES
 Python 3.10 or newer, a TOML parser, and ExifTool.
 .SH FILES

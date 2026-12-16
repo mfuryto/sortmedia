@@ -21,7 +21,7 @@ class HistoryTests(unittest.TestCase):
             original.write_bytes(b"photo")
             config = JobConfig(source=source, destination=destination, operation="copy")
 
-            with patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
+            with patch("sortmedia.core.metadata_for_files", return_value={}), patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
                 run_job(config, state)
 
             runs = list_runs(state)
@@ -43,7 +43,7 @@ class HistoryTests(unittest.TestCase):
             (source / "photo.jpg").write_bytes(b"photo")
             config = JobConfig(source=source, destination=destination, operation="copy")
 
-            with patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
+            with patch("sortmedia.core.metadata_for_files", return_value={}), patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
                 run_job(config, state)
             copied = destination / "2026" / "08" / "22" / "2026-08-22_12-30-00_photo.jpg"
             copied.write_bytes(b"changed")
