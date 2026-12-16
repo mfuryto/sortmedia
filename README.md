@@ -255,6 +255,27 @@ An error during execution can leave earlier completed groups in place; use run
 history to undo them. Each configuration passed on the command line is a
 separate job, and a later invocation rebuilds its plan from the current files.
 
+Sortmedia locks each destination tree before scanning or planning and keeps the
+lock through transfers, rollback and journal completion. Another job targeting
+the same directory, a parent or a child fails immediately with a clear error
+and exit status 1; wait for the active job to finish and retry. Symlink aliases
+and destinations that do not yet exist use the same locking rules. Locks are
+independent of config/history locations, and disjoint sibling trees can run in
+parallel. Move jobs also lock their source tree; Live Photo trash jobs protect
+the source and trash trees. Preview participates without creating media
+folders or run history. Standalone plan execution reacquires the locks and
+revalidates the plan.
+
+Filename normalization, Live Photo maintenance, trash purging and undo respect
+these directory locks too. Locks are automatically released on success, errors
+and process termination. Small persistent lock tokens live in the shared local
+`/tmp/sortmedia-directory-locks-v1` registry; their presence does not mean a job
+is active, and they must not be removed while jobs are running. These are
+advisory locks for cooperating Sortmedia processes on the same host and lock
+registry. They do not coordinate different hosts or containers with separate
+`/tmp` directories, external applications, or alternative bind-mount paths to
+the same storage. Runtime integrity and no-overwrite checks remain active.
+
 
 Related files with the same base name are handled as one companion group. This
 includes RAW+JPEG pairs, Apple Live Photo image+video pairs, and `.xmp`, `.aae`,

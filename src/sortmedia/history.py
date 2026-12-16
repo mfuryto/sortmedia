@@ -12,6 +12,7 @@ from typing import Callable
 import uuid
 
 from .fileops import IntegrityError, move_no_replace, sync_directory
+from .locking import lock_directories
 
 
 def file_sha256(path: Path) -> str:
@@ -322,13 +323,20 @@ def undo_run(state_root: Path, run_id: str = "latest") -> tuple[str, int]:
             raise ValueError(f"Run has already been undone: {identifier}")
         if run.get("schema_version", 1) not in {1, 2} or not isinstance(run.get("entries"), list):
             raise ValueError("Unsupported or invalid history file")
-        try:
-            count = _reverse_entries(run, path, list(range(len(run["entries"]))))
-        except BaseException:
-            run["undo_status"] = "failed"
+        directories = {
+            Path(entry[key]).parent
+            for entry in run["entries"]
+            for key in ("source", "destination", "publication_path", "undo_removal_path")
+            if entry.get(key)
+        }
+        with lock_directories(directories):
+            try:
+                count = _reverse_entries(run, path, list(range(len(run["entries"]))))
+            except BaseException:
+                run["undo_status"] = "failed"
+                _save_json(path, run)
+                raise
+            run["undone_at"] = _now()
+            run["undo_status"] = "complete"
             _save_json(path, run)
-            raise
-        run["undone_at"] = _now()
-        run["undo_status"] = "complete"
-        _save_json(path, run)
-        return identifier, count
+            return identifier, count

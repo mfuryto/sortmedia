@@ -17,6 +17,7 @@ from .filename_dates import parse_filename_date, validate_date_order
 from .fileops import IntegrityError, copy_no_replace, move_no_replace
 from .config import JobConfig
 from .metadata import MetadataError, metadata_for_files
+from .locking import lock_directories
 from .history import RunJournal
 from .reporting import ConsoleReporter, Reporter
 
@@ -406,6 +407,7 @@ class JobPlan:
     state_root: Path | None
     run_id: str
     operation: str
+    lock_roots: tuple[Path, ...]
 
 
 def _source_identity(path: Path) -> tuple[int, int, int, int]:
@@ -478,7 +480,7 @@ def validate_job_plan(plan: JobPlan) -> None:
             raise OSError(f"Insufficient space on {location}: need {required} bytes, available {free}")
 
 
-def plan_job(
+def _plan_job(
     config: JobConfig,
     state_root: Path | None = None,
     reporter: Reporter | None = None,
@@ -575,12 +577,12 @@ def plan_job(
                                          _sha256(source), identity[2], identity, trash=True))
         planned_groups.append(PlannedGroup(tuple(actions)))
     plan = JobPlan(tuple(planned_groups), skipped, tuple((kind, tuple(values.items())) for kind, values in events),
-                   state_root.resolve() if state_root is not None else None, run_id, config.operation)
+                   state_root.resolve() if state_root is not None else None, run_id, config.operation, _job_lock_roots(config, state_root))
     validate_job_plan(plan)
     return plan
 
 
-def execute_job_plan(plan: JobPlan, reporter: Reporter | None = None) -> tuple[int, int]:
+def _execute_job_plan(plan: JobPlan, reporter: Reporter | None = None) -> tuple[int, int]:
     reporter = reporter or ConsoleReporter()
     # Revalidate the entire plan before creating the journal or changing any media.
     validate_job_plan(plan)
@@ -631,7 +633,37 @@ def execute_job_plan(plan: JobPlan, reporter: Reporter | None = None) -> tuple[i
     return processed, plan.skipped
 
 
+def _job_lock_roots(config: JobConfig, state_root: Path | None) -> tuple[Path, ...]:
+    roots = {config.destination.resolve()}
+    if config.operation == "move" or config.live_photo_videos == "trash":
+        roots.add(config.source.resolve())
+    if config.live_photo_videos == "trash" and state_root is not None:
+        roots.add(state_root.resolve() / "trash")
+    return tuple(sorted(roots))
+
+
+def _resolved_config(config: JobConfig) -> JobConfig:
+    return replace(config, source=config.source.resolve(), destination=config.destination.resolve())
+
+
+def plan_job(config: JobConfig, state_root: Path | None = None,
+             reporter: Reporter | None = None) -> JobPlan:
+    config = _resolved_config(config)
+    state_root = state_root.resolve() if state_root is not None else None
+    with lock_directories(_job_lock_roots(config, state_root)):
+        return _plan_job(config, state_root, reporter)
+
+
+def execute_job_plan(plan: JobPlan, reporter: Reporter | None = None) -> tuple[int, int]:
+    with lock_directories(plan.lock_roots):
+        return _execute_job_plan(plan, reporter)
+
+
 def run_job(config: JobConfig, state_root: Path | None = None,
             reporter: Reporter | None = None) -> tuple[int, int]:
     reporter = reporter or ConsoleReporter()
-    return execute_job_plan(plan_job(config, state_root, reporter), reporter)
+    config = _resolved_config(config)
+    state_root = state_root.resolve() if state_root is not None else None
+    # Keep one uninterrupted lock from discovery through rollback/journal finish.
+    with lock_directories(_job_lock_roots(config, state_root)):
+        return _execute_job_plan(_plan_job(config, state_root, reporter), reporter)

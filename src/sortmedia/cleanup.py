@@ -6,6 +6,7 @@ from typing import Callable
 
 from .core import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, content_identifier, metadata_for_files
 from .exclusions import iter_source_paths
+from .locking import locked_directory
 from .fileops import move_no_replace
 from .history import RunJournal, file_sha256
 
@@ -59,6 +60,7 @@ def find_live_photo_videos_with_total(
     return scan.candidates, scan.videos_scanned
 
 
+@locked_directory
 def scan_live_photo_videos(
     root: Path,
     recursive: bool = True,
@@ -125,6 +127,7 @@ def scan_live_photo_videos(
     )
 
 
+@locked_directory
 def trash_live_photo_videos(root: Path, videos: list[Path]) -> tuple[str, int]:
     root = root.resolve()
     journal = RunJournal(root / ".sortmedia", "live-photo-cleanup")
@@ -151,6 +154,7 @@ def trash_stats(root: Path) -> tuple[int, int]:
     return len(files), sum(path.stat().st_size for path in files)
 
 
+@locked_directory
 def purge_trash(root: Path) -> tuple[int, int]:
     trash = root.resolve() / ".sortmedia" / "trash"
     if not trash.is_dir():
