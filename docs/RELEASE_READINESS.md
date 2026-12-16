@@ -84,7 +84,8 @@ the privileged isolated check. No private photos or external drives are used.
   interrupted run. Undo validates ownership and hashes before changing files.
 - Do not delete recoverable trash until the media and relevant runs are checked.
   Permanently purged files cannot be recovered through undo.
-- Metadata errors/warnings stop the job. Inspect the reported files instead of
+- Metadata errors/warnings stop the job. ExifTool batch-count summaries are
+  informational and do not weaken per-file response validation. Inspect the reported files instead of
   selecting another date merely to bypass an unreadable metadata record.
 
 ## Release boundary and remaining limits

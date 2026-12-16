@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import subprocess
 
 
@@ -60,8 +61,14 @@ def metadata_for_files(paths: list[Path]) -> dict[Path, dict[str, object]]:
     # Treat warnings as unreliable reads too: they can describe truncated or
     # damaged metadata even when ExifTool exits successfully.
     diagnostic = _diagnostics(result.stdout)
-    if diagnostic or result.stderr.strip():
-        raise failure("; ".join(part for part in (diagnostic, result.stderr.strip()) if part))
+    # A successful multi-file read writes a count to stderr. Accept only that
+    # known informational line; all other diagnostics still fail closed.
+    stderr = "\n".join(
+        line for line in result.stderr.splitlines()
+        if line.strip() and not re.fullmatch(r"\s*\d+ image files read\s*", line)
+    )
+    if diagnostic or stderr:
+        raise failure("; ".join(part for part in (diagnostic, stderr) if part))
     try:
         values = json.loads(result.stdout)
     except (ValueError, TypeError) as error:
