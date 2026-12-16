@@ -335,7 +335,8 @@ class PerceptualIndex:
     def __init__(self, root: Path, excluded: set[Path]) -> None:
         paths = [] if not root.is_dir() else [
             path for path in root.rglob("*")
-            if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS and path.resolve() not in excluded
+            if ".sortmedia" not in path.relative_to(root).parts
+            and path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS and path.resolve() not in excluded
         ]
         workers = min(32, (os.cpu_count() or 1) + 4)
         with ThreadPoolExecutor(max_workers=workers) as executor:
