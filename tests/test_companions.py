@@ -90,7 +90,7 @@ class CompanionTests(unittest.TestCase):
                 path.write_bytes(path.name.encode())
             config = JobConfig(source=root, destination=root)
 
-            with patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
+            with patch("sortmedia.core.metadata_for_files", return_value={}), patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
                 plans = plan_group([raw, jpg], config)
 
             destinations = {plan.destination.name for plan in plans}
@@ -117,7 +117,7 @@ class CompanionTests(unittest.TestCase):
             sidecar.write_bytes(b"edit-metadata")
             config = JobConfig(source=source, destination=destination, operation="copy")
 
-            with patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
+            with patch("sortmedia.core.metadata_for_files", return_value={}), patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
                 processed, skipped = run_job(config)
 
             target = destination / "2026" / "08" / "22"
@@ -138,7 +138,7 @@ class CompanionTests(unittest.TestCase):
             (destination / "old-name.jpg").write_bytes(b"identical-content")
             config = JobConfig(source=source, destination=destination, operation="copy")
 
-            with patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
+            with patch("sortmedia.core.metadata_for_files", return_value={}), patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
                 processed, skipped = run_job(config)
 
             self.assertEqual(processed, 0)
@@ -158,7 +158,7 @@ class CompanionTests(unittest.TestCase):
             (target / "2026-08-22_12-30-00_IMG.jpg").write_bytes(b"old-content")
             config = JobConfig(source=source, destination=destination, operation="copy")
 
-            with patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
+            with patch("sortmedia.core.metadata_for_files", return_value={}), patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
                 processed, skipped = run_job(config)
 
             self.assertEqual(processed, 1)
@@ -185,7 +185,7 @@ class CompanionTests(unittest.TestCase):
                 perceptual_duplicates=True,
             )
 
-            with patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
+            with patch("sortmedia.core.metadata_for_files", return_value={}), patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22, 12, 30), "test")):
                 processed, skipped = run_job(config)
 
             self.assertEqual(processed, 0)

@@ -339,11 +339,25 @@ similar images with a difference hash. This is optional and never replaces the
 exact SHA-256 check. Perceptual skipping applies only to images without
 companions, so similarity cannot split or discard a RAW/JPEG/sidecar group.
 
-Metadata is read for the entire job in one ExifTool batch instead of launching
+Metadata is read in ExifTool batches of up to 250 files instead of launching
 one process per file. Destination hashes and perceptual image hashes are built
 in parallel, and progress is printed as `[current/total]`. If embedded metadata
 has no date, common camera names such as `IMG_20240819_143052.jpg` are checked
 before filesystem timestamps.
+
+Date fallback is allowed only after a successful metadata read. If ExifTool
+cannot run, exits with an error, reports an error or warning, or returns invalid,
+missing, duplicate or unexpected file records, the whole job stops before any
+media or run history is changed. The error identifies the affected file or
+batch and includes the available ExifTool diagnostics; partial batch results
+are never used. This also applies to filename normalization and Live Photo
+scanning. Warnings stop processing too, since they may indicate incomplete or
+corrupt metadata; inspect the reported files before retrying. Files whose names
+contain line breaks are rejected because ExifTool's argument file is line-based.
+A successful read without a capture date still uses the normal fallback chain.
+CLI failures return exit status 1; `--json` emits an `error` event rather than a
+successful summary, and `--quiet` still prints errors to standard error.
+
 
 Use `--quiet` for cron jobs, `--json` for newline-delimited machine-readable
 events, and `--max-depth N` to limit recursive scanning (`0` means only the
