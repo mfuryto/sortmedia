@@ -338,6 +338,9 @@ Set `perceptual_duplicates = true` or pass `--perceptual` to detect visually
 similar images with a difference hash. This is optional and never replaces the
 exact SHA-256 check. Perceptual skipping applies only to images without
 companions, so similarity cannot split or discard a RAW/JPEG/sidecar group.
+Internal `.sortmedia` directories, including recoverable trash, are excluded
+from both exact and perceptual destination indexes. Similarity decisions also
+include earlier planned images, consistently in preview, copy and move.
 
 Metadata is read in ExifTool batches of up to 250 files instead of launching
 one process per file. Destination hashes and perceptual image hashes are built
