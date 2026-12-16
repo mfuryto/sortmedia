@@ -288,3 +288,17 @@ Python 3.10 or newer, a TOML parser, and ExifTool.
 .SH SEE ALSO
 .BR exiftool (1),
 .BR crontab (5)
+
+.SH EXECUTION SAFETY
+File publication uses Linux renameat2 with RENAME_NOREPLACE. Existing files,
+directories and symlinks are rejected even if created after planning. Copies
+are staged beside the destination before publication; cross-filesystem moves
+publish the copy before removing the source. Unsupported filesystems or C
+libraries fail rather than falling back to an overwriting rename.
+.PP
+Live Photo trash during sorting preserves source-relative paths under
+.sortmedia/trash/<run-id>/, keeping identical names from different folders
+separate. Cleanup, rollback and undo also refuse to overwrite occupied targets.
+If normalization rollback finds an occupied original path, its recovery file
+is retained under a .sortmedia-rename-* name. This does not provide whole-job
+atomicity or resumable recovery from interrupted runs.

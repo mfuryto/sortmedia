@@ -337,6 +337,26 @@ man sortmedia
 The command is available to every user, but normal Linux permissions still
 apply to config, source, and destination directories.
 
+File operations use Linux `renameat2(RENAME_NOREPLACE)` to reject occupied
+destination names at execution, including files, directories, and dangling
+symlinks created after preview. Copies are written to a private temporary file
+in the destination directory and published only when copying finishes. Moves
+between filesystems use the same copy/publish step before removing the source.
+A filesystem or C library that does not support the required no-replace rename
+causes the operation to fail; Sortmedia does not fall back to overwriting.
+
+Live Photo videos sent to recoverable trash during sorting retain their path
+relative to the source beneath `.sortmedia/trash/<run-id>/`. Videos with the
+same name in different source folders therefore remain separate and undoable.
+The standalone cleanup tool likewise retains source-relative paths.
+
+If a destination becomes occupied during execution, the operation stops with
+an error. Rollback and undo also refuse to replace occupied original paths.
+If normalization cannot restore an original name, it retains the original
+bytes under a `.sortmedia-rename-*` staging name for recovery. Interrupted-run
+recovery and resumable undo remain separate limitations; these protections do
+not make an entire job a single atomic transaction.
+
 The internal `.sortmedia/` state directory contains plans and run history. It
 is always excluded from recursive media scans.
 

@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import subprocess
 from typing import Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -14,6 +13,7 @@ import os
 
 from .exclusions import iter_source_paths
 from .filename_dates import parse_filename_date, validate_date_order
+from .fileops import copy_no_replace, move_no_replace
 from .config import JobConfig
 from .history import RunJournal
 from .reporting import ConsoleReporter, Reporter
@@ -219,7 +219,7 @@ def recorded_date(
 
 
 def _available_destination(path: Path, duplicate_mode: str) -> Path | None:
-    if not path.exists():
+    if not os.path.lexists(path):
         return path
     if duplicate_mode == "skip":
         return None
@@ -229,7 +229,7 @@ def _available_destination(path: Path, duplicate_mode: str) -> Path | None:
     counter = 2
     while True:
         candidate = path.with_name(f"{path.stem}_{counter}{path.suffix}")
-        if not candidate.exists():
+        if not os.path.lexists(candidate):
             return candidate
         counter += 1
 
@@ -400,7 +400,11 @@ def _rollback_group(
             destination.unlink()
         elif operation == "move" and not planned.source.exists():
             planned.source.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(destination, planned.source)
+            try:
+                move_no_replace(destination, planned.source)
+            except FileExistsError:
+                # A concurrent file owns the original name; retain both files.
+                continue
 
 
 def run_job(
@@ -482,9 +486,9 @@ def run_job(
                     if config.operation != "preview":
                         destination.parent.mkdir(parents=True, exist_ok=True)
                         if config.operation == "move":
-                            shutil.move(planned.source, destination)
+                            move_no_replace(planned.source, destination)
                         else:
-                            shutil.copy2(planned.source, destination)
+                            copy_no_replace(planned.source, destination)
                         completed_group.append((planned, destination, digest))
                     if content_index is not None:
                         content_index.add(destination, digest, source_size)
@@ -504,10 +508,10 @@ def run_job(
                     continue
                 if state_root is None or journal is None:
                     raise ValueError("Live Photo trash handling requires run history")
-                trash_destination = state_root / "trash" / journal.run_id / live_video.name
+                trash_destination = state_root / "trash" / journal.run_id / live_video.relative_to(config.source.resolve())
                 trash_destination.parent.mkdir(parents=True, exist_ok=True)
                 digest = _sha256(live_video)
-                shutil.move(live_video, trash_destination)
+                move_no_replace(live_video, trash_destination)
                 journal.add("move", live_video, trash_destination, digest)
                 reporter.event("live_photo_video", action="trash", source=str(live_video), destination=str(trash_destination))
                 processed += 1

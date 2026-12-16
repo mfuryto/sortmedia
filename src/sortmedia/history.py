@@ -4,8 +4,9 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import uuid
+
+from .fileops import move_no_replace
 
 
 def file_sha256(path: Path) -> str:
@@ -94,7 +95,7 @@ def undo_run(state_root: Path, run_id: str = "latest") -> tuple[str, int]:
             if source.exists():
                 raise ValueError(f"Cannot undo; original path is occupied: {source}")
             source.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(destination, source)
+            move_no_replace(destination, source)
         else:
             raise ValueError(f"Unsupported history operation: {entry['operation']}")
         undone += 1
