@@ -72,6 +72,25 @@ class IntegrityTests(unittest.TestCase):
                 fileops.copy_no_replace(source, target, expected_digest=hashlib.sha256(b'old version').hexdigest())
             self.assertEqual(source.read_bytes(), b'new version'); self.assertFalse(target.exists())
 
+    def test_same_size_edits_with_coarse_timestamps_still_fail_hash_verification(self) -> None:
+        for changed_path in ('source', 'staging'):
+            with self.subTest(changed_path=changed_path), tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);source=root/'source';target=root/'target';source.write_bytes(b'original')
+                signature=fileops._signature;copy=fileops.shutil.copyfileobj
+                def coarse(info):
+                    value=signature(info)
+                    return (*value[:3],0,0)
+                def change_source(stream,output):
+                    copy(stream,output)
+                    if changed_path=='source':source.write_bytes(b'modified')
+                def change_staging(staged):
+                    if changed_path=='staging':staged.write_bytes(b'corrupt!')
+                with patch('sortmedia.fileops._signature',side_effect=coarse),patch('sortmedia.fileops.shutil.copyfileobj',side_effect=change_source):
+                    with self.assertRaisesRegex(fileops.IntegrityError,'SHA-256 mismatch'):
+                        fileops.copy_no_replace(source,target,before_publish=change_staging)
+                self.assertFalse(target.exists())
+                self.assertEqual(source.read_bytes(),b'modified' if changed_path=='source' else b'original')
+
     def test_source_edits_and_identical_replacements_abort_copy(self) -> None:
         for replacement in (False, True):
             with self.subTest(replacement=replacement), tempfile.TemporaryDirectory() as directory:
@@ -173,6 +192,21 @@ class IntegrityTests(unittest.TestCase):
             with cross_device(source), patch('sortmedia.fileops._verify_file', side_effect=changing):
                 with self.assertRaises(fileops.IntegrityError): fileops.move_no_replace(source, target)
             self.assertEqual(source.read_bytes(), b'modified'); self.assertEqual(target.read_bytes(), b'original')
+
+    def test_source_change_during_final_verification_with_coarse_timestamps_is_retained(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/'source';target=root/'target';source.write_bytes(b'original')
+            signature=fileops._signature;verify=fileops._verify_file
+            def coarse(info):
+                value=signature(info)
+                return (*value[:3],0,0)
+            def changing(path,*args):
+                result=verify(path,*args)
+                if path==target:source.write_bytes(b'modified')
+                return result
+            with cross_device(source),patch('sortmedia.fileops._signature',side_effect=coarse),patch('sortmedia.fileops._verify_file',side_effect=changing):
+                with self.assertRaises(fileops.IntegrityError):fileops.move_no_replace(source,target)
+            self.assertEqual(source.read_bytes(),b'modified');self.assertEqual(target.read_bytes(),b'original')
 
     def test_sort_uses_previously_computed_hash_and_fails_safely(self) -> None:
         for operation in ('copy', 'move'):

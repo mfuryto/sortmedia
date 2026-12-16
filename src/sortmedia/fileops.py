@@ -83,7 +83,7 @@ def _verify_stream(stream: BinaryIO, path: Path, signature: tuple[int, ...], dig
 
 def _verify_file(path: Path, signature: tuple[int, ...], digest: str) -> None:
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(descriptor, "rb") as stream:
+    with os.fdopen(descriptor, "rb", buffering=0) as stream:
         if _signature(os.fstat(stream.fileno())) != signature:
             raise IntegrityError("file changed before verification", path)
         _verify_stream(stream, path, signature, digest)
@@ -109,11 +109,11 @@ def copy_no_replace(
     descriptor, name = tempfile.mkstemp(prefix=".sortmedia-copy-", suffix=".tmp", dir=destination.parent)
     temporary = Path(name)
     try:
-        with os.fdopen(descriptor, "w+b") as output:
+        with os.fdopen(descriptor, "w+b", buffering=0) as output:
             source_signature = _signature(source.lstat())
             _check_path(source, source_signature)
             source_descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(source_descriptor, "rb") as stream:
+            with os.fdopen(source_descriptor, "rb", buffering=0) as stream:
                 if _signature(os.fstat(stream.fileno())) != source_signature:
                     raise IntegrityError("source replaced before copying", source)
                 _check_path(source, source_signature)
@@ -128,14 +128,16 @@ def copy_no_replace(
                 _verify_stream(output, temporary, staging_signature, digest)
                 if before_publish:
                     before_publish(temporary)
-                _check_path(source, source_signature)
-                _check_path(temporary, staging_signature)
+                # Hash again rather than trusting timestamps: some filesystems
+                # cannot distinguish same-size edits made within one clock tick.
+                _verify_stream(stream, source, source_signature, digest)
+                _verify_stream(output, temporary, staging_signature, digest)
                 _rename_no_replace(temporary, destination)
                 sync_directory(destination.parent)
                 # Rename can change ctime; retain the open descriptor as identity proof.
                 destination_signature = _signature(os.fstat(output.fileno()))
                 _verify_stream(output, destination, destination_signature, digest)
-                _check_path(source, source_signature)
+                _verify_stream(stream, source, source_signature, digest)
                 return VerifiedCopy(digest, source_signature, destination_signature)
     finally:
         temporary.unlink(missing_ok=True)
@@ -153,7 +155,10 @@ def move_no_replace(
         _verify_file(source, source_signature, expected_digest)
     if before_publish:
         before_publish(source)
-    _check_path(source, source_signature)
+    if expected_digest is not None:
+        _verify_file(source, source_signature, expected_digest)
+    else:
+        _check_path(source, source_signature)
     try:
         _rename_no_replace(source, destination)
     except OSError as error:
@@ -165,7 +170,7 @@ def move_no_replace(
         # stat checks also reject replacements/edits while either hash is read.
         _verify_file(source, verified.source_signature, verified.digest)
         _verify_file(destination, verified.destination_signature, verified.digest)
-        _check_path(source, verified.source_signature)
+        _verify_file(source, verified.source_signature, verified.digest)
         source.unlink()
         sync_directory(source.parent)
     else:
