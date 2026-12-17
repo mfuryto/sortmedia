@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from sortmedia.motion_export import export_motion_video, validate_mp4
+from sortmedia.motion_export import export_motion_video, validate_mp4, _extract as real_extract
 from sortmedia.history import undo_run
 
 
@@ -90,8 +90,7 @@ class MotionExportTests(unittest.TestCase):
 
     def test_extraction_warnings_and_empty_output_are_errors(self):
         import subprocess
-        from sortmedia.motion_export import _extract
         with patch('sortmedia.motion_export.subprocess.run',return_value=subprocess.CompletedProcess([],0,stderr=b'warning')):
-            with self.assertRaisesRegex(ValueError,'failed'): _extract(self.source,self.root/'output')
+            with self.assertRaisesRegex(ValueError,'failed'): real_extract(self.source,self.root/'output')
         with patch('sortmedia.motion_export.subprocess.run',return_value=subprocess.CompletedProcess([],0,stderr=b'')):
-            with self.assertRaises(ValueError): _extract(self.source,self.root/'output')
+            with self.assertRaises(ValueError): real_extract(self.source,self.root/'output')
