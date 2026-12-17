@@ -5,6 +5,13 @@
 Start with installation and usage. The remaining guides cover individual tasks
 and the safety rules behind them. These manuals describe Sortmedia 1.2.0.
 
+## Recommended first run
+
+1. [Install Sortmedia](INSTALLATION.md#install-the-published-deb).
+2. [Create a local job](USAGE.md#interactive-menu-and-local-jobs) and choose source/destination folders.
+3. Keep `operation = "preview"` and [review the plan](USAGE.md#preview-and-run-a-job).
+4. Read [safety and undo](SAFETY_AND_RECOVERY.md), then choose copy or move.
+
 ## Get started
 
 - [Installation](INSTALLATION.md): dependencies, published DEB, source install and package builds.

@@ -6,10 +6,6 @@ Use the interactive menu or run directory-local jobs from the command line.
 
 ## Interactive menu and local jobs
 
-```bash
-./bin/sortmedia -c /path/to/job/.sortmedia.toml
-```
-
 Run without arguments in a terminal to open the interactive menu for the
 current working directory:
 
@@ -19,17 +15,37 @@ sortmedia
 ```
 
 The menu can create `.sortmedia.toml` in that directory or run an existing
-local config. Non-interactive scripts and cron jobs must use `--config`.
+local config. For non-interactive scripts, select a job explicitly with
+`--config`, `--run-local` or `--folder`.
+
+| Menu task | Detailed guide |
+| --- | --- |
+| Create, run or update a local job | [Configuration](CONFIGURATION.md) |
+| Clean up confirmed Apple Live Photo videos | [Maintenance](MAINTENANCE.md#clean-up-existing-live-photo-videos) |
+| 5 — Permanently empty trash | [Trash cleanup](MAINTENANCE.md#permanently-empty-recoverable-trash) |
+| 6 — Normalize filenames | [Filename normalization](MAINTENANCE.md#normalize-filenames) |
+| 7 — Manage Motion Photo videos | [Motion Photos](MOTION_PHOTOS.md#manage-motion-photo-videos) |
 
 When a local config already exists, the menu can update its operation and
 directory layout in place. The same `.sortmedia.toml` is overwritten while its
 other settings and comments are preserved.
 
-Run the config in the current working directory without opening the menu:
+## Preview and run a job
+
+For an explicit preview with a configuration file:
+
+```bash
+sortmedia -c /path/to/job/.sortmedia.toml --preview
+```
+
+From an uninstalled repository checkout, use `./bin/sortmedia` in place of
+`sortmedia`. Run the config in the current working directory without opening the menu:
 
 ```bash
 sortmedia -r
 ```
+
+## Choose a layout
 
 The wizard displays the current working directory as both the suggested source
 and destination. The default layout uses year as the primary level:
@@ -48,6 +64,8 @@ The create and update menus show described layout choices with examples:
 
 A custom template may use `{year}`, `{month}`, `{day}`, `{date}`, `{time}`,
 `{original}`, and `{extension}`.
+
+## Override settings for one run
 
 Settings can be overridden with multiple flags. Overrides affect only the
 current run and do not modify the config file:

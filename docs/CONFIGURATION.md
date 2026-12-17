@@ -4,6 +4,8 @@
 
 A hidden TOML file defines each job. Start with preview and review its paths before copying or moving.
 
+**On this page:** [Settings](#settings-at-a-glance) · [Templates](#directory-and-filename-templates) · [Exclusions](#folder-exclusions) · [Filename dates](#dates-from-filenames) · [Timezones](#timezones)
+
 Config files must be hidden TOML files such as `.sortmedia.toml`. Relative
 paths are resolved from the directory containing the config file. If `folder`
 is omitted, the config file's directory is used as the source.
@@ -22,6 +24,44 @@ perceptual_duplicates = false
 live_photo_videos = "include"
 exclude_folders = ["Cache", "backups/**/raw"]
 ```
+
+## Settings at a glance
+
+| Setting | Default / accepted values | Purpose |
+| --- | --- | --- |
+| `operation` | `preview`, `copy`, `move`; default `preview` | Select whether files change |
+| `recursive` | `false` | Include subdirectories when `true` |
+| `max_depth` | Omitted, or a non-negative integer | Limit recursive depth; `0` means the source directory only |
+| `layout` | `{year}/{month}/{day}` | Destination directory pattern |
+| `filename` | `{date}_{time}_{original}` | Basename pattern; the original extension is appended automatically |
+| `duplicates` | `hash`, `rename`, `skip`; default `hash` | [Duplicate policy](MEDIA_HANDLING.md#exact-duplicates-and-group-collisions) |
+| `perceptual_duplicates` | `false` | [Visual matching](MEDIA_HANDLING.md#visual-duplicates) for eligible images |
+| `live_photo_videos` | `include`, `leave`, `trash`; default `include` | [Confirmed Apple video policy](MAINTENANCE.md#apple-live-photo-policy-during-sorting) |
+| `exclude_folders` | `[]` | Source-folder exclusion rules |
+| `filename_date_order` | `ymd`, `dmy`, `mdy`; default `ymd` | Date order for filename fallback |
+| `timezone` | `local`, `UTC`, or an IANA name | Timestamp conversion before rendering |
+
+`folder` and `destination` default to the configuration directory. Paths in the
+example above are relative to that directory, not the terminal's current directory.
+Motion Photo export and temporary storage are separate menu/CLI actions, not TOML
+sorting settings; see [Motion Photos](MOTION_PHOTOS.md).
+
+## Directory and filename templates
+
+| Placeholder | Example |
+| --- | --- |
+| `{year}` | `2026` |
+| `{month}` | `08` |
+| `{day}` | `22` |
+| `{date}` | `2026-08-22` |
+| `{time}` | `16-19-05` |
+| `{original}` | `DSC_1042` |
+| `{extension}` | `nef` (lowercase, without the dot) |
+
+For example, `layout = "{year}/{month}"` produces `2026/08/`. Absolute output
+paths and `..` traversal are rejected. The filename template defines a basename;
+do not add the extension unless you intend it to appear twice. Companion groups
+retain shared names, and Motion Photos retain their `MP` ending.
 
 ## Folder exclusions
 

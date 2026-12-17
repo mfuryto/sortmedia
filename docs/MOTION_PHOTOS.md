@@ -4,6 +4,8 @@
 
 Pixel and Samsung support, safe video export, desktop playback and temporary storage.
 
+**On this page:** [Recognition](#recognition-and-duplicate-protection) · [Names](#filenames-and-companion-groups) · [Menu](#manage-motion-photo-videos) · [Playback](#open-videos-in-a-player) · [Storage and cleanup](#temporary-storage-and-cleanup) · [CLI export](#command-line-export)
+
 ## Recognition and duplicate protection
 
 Sortmedia recognizes Motion Photo metadata used by Pixel and

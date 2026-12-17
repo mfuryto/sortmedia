@@ -4,6 +4,8 @@
 
 Understand preview, integrity checks and recovery before operating on an important library.
 
+**On this page:** [Preflight](#preview-and-preflight) · [Locks](#concurrent-jobs) · [Transfers](#no-overwrite-transfers-and-integrity) · [History and undo](#run-history-and-undo) · [Interrupted runs](#journal-format-and-interrupted-runs)
+
 ## Preview and preflight
 
 Start with `operation = "preview"`. Change it to `copy` or `move` only after
