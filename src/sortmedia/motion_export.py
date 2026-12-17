@@ -1,10 +1,9 @@
 """Explicit, non-destructive export using ExifTool's dedicated binary tags."""
 from pathlib import Path
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import struct
 import subprocess
-import tempfile
 import shutil
 import xml.etree.ElementTree as ET
 
@@ -13,6 +12,8 @@ from .fileops import copy_no_replace
 from .history import RunJournal, file_sha256
 from .locking import lock_directories
 from .motion import motion_photo_evidence
+from .metadata import MetadataError
+from .motion_storage import staging_directory, playback_directory, ensure_space, record_playback
 
 
 def validate_mp4(path: Path) -> None:
@@ -93,9 +94,13 @@ def _jpeg_video_length(source: Path) -> int:
                     lengths.add(_length(offset))
             for directory in tree.iter(container+'Directory'):
                 entries = list(directory.iter(container+'Item'))
-                if len(entries) != 2:
+                if len(entries) < 2:
                     raise ValueError('Unsupported Motion Photo container item layout')
-                primary, video = entries
+                primary, video = entries[0], entries[-1]
+                for extra in entries[1:-1]:
+                    if extra.get(item+'Semantic') != 'GainMap' or extra.get(item+'Mime') != 'image/jpeg':
+                        raise ValueError('Unsupported Motion Photo auxiliary item')
+                    _length(extra.get(item+'Length', ''))
                 if (primary.get(item+'Semantic') != 'Primary' or
                     video.get(item+'Semantic') != 'MotionPhoto' or
                     video.get(item+'Mime') != 'video/mp4' or
@@ -126,20 +131,42 @@ def _extract_offset(source: Path, output: Path) -> None:
     validate_mp4(output)
 
 
+def _extract_range(source: Path, output: Path, offset: int, length: int) -> None:
+    if offset < 2 or length <= 0 or offset + length > source.stat().st_size:
+        raise ValueError('Samsung video range exceeds source bounds')
+    with source.open('rb') as stream, output.open('wb') as target:
+        stream.seek(offset)
+        remaining = length
+        while remaining:
+            chunk = stream.read(min(1024 * 1024, remaining))
+            if not chunk:
+                raise ValueError('Truncated Samsung video range')
+            target.write(chunk)
+            remaining -= len(chunk)
+
+
 def _extract(source: Path, output: Path) -> None:
-    for tag in ('MotionPhotoVideo', 'EmbeddedVideoFile'):
+    # Native Samsung's Google field may include SEF padding/trailer bytes.
+    # Prefer the dedicated native payload; old ExifTool may return an mpv2
+    # offset/size record instead of resolving that payload.
+    for tag in ('EmbeddedVideoFile', 'MotionPhotoVideo'):
         with output.open('wb') as stream:
             result = subprocess.run(['exiftool', '-b', f'-{tag}', str(source)], stdout=stream,
                                     stderr=subprocess.PIPE, timeout=120, check=False)
         if result.returncode or result.stderr.strip():
             raise ValueError('ExifTool video extraction failed: ' + result.stderr.decode(errors='replace').strip())
         if output.stat().st_size:
+            if output.stat().st_size > source.stat().st_size:
+                raise ValueError('Extracted video exceeds source size')
+            if output.stat().st_size == 12 and output.read_bytes()[:4] == b'mpv2':
+                offset, length = struct.unpack('>II', output.read_bytes()[4:])
+                _extract_range(source, output, offset, length)
             validate_mp4(output)
             return
     _extract_offset(source, output)
 
 
-def export_motion_video(source: Path, destination: Path, state_root: Path, *, apply: bool = False) -> Path:
+def export_motion_video(source: Path, destination: Path, state_root: Path, *, apply: bool = False, temp_directory: Path | None = None) -> Path:
     from .core import IMAGE_EXTENSIONS, metadata_for
     if source.is_symlink() or not source.is_file():
         raise ValueError('Motion Photo source must be a regular file, not a symbolic link')
@@ -155,7 +182,8 @@ def export_motion_video(source: Path, destination: Path, state_root: Path, *, ap
             raise ValueError('Source has no recognized Motion Photo metadata')
         original_digest = file_sha256(source)
         # Preview uses only system scratch space, never writes into the library.
-        with tempfile.TemporaryDirectory(prefix='sortmedia-motion-') as scratch:
+        with staging_directory(temp_directory) as scratch:
+            ensure_space(scratch, source.stat().st_size)
             staged = Path(scratch) / 'video.mp4'
             try:
                 _extract(source, staged)
@@ -187,9 +215,16 @@ class MotionExport:
     digest: str
 
 
+@dataclass
+class MotionExportReport:
+    ordinary: list[Path] = field(default_factory=list)
+    problems: list[tuple[Path, str]] = field(default_factory=list)
+
+
 @contextmanager
 def prepare_motion_exports(source: Path, destination: Path | None, state_root: Path, *,
-                           recursive: bool = False, exclude_folders: tuple[str, ...] = ()):
+                           recursive: bool = False, exclude_folders: tuple[str, ...] = (),
+                           temp_directory: Path | None = None, report: MotionExportReport | None = None):
     from .core import IMAGE_EXTENSIONS, metadata_for_files
     source = source.expanduser().absolute()
     if source.is_symlink() or not (source.is_file() or source.is_dir()):
@@ -201,48 +236,91 @@ def prepare_motion_exports(source: Path, destination: Path | None, state_root: P
         if not destination.is_dir():
             raise ValueError('Export destination must be an existing directory')
     roots = (root, state_root.resolve()) + ((destination,) if destination else ())
-    with lock_directories(roots), tempfile.TemporaryDirectory(prefix='sortmedia-motion-plan-') as scratch:
+    with lock_directories(roots), staging_directory(temp_directory) as scratch:
         paths = ([source] if source.is_file() else sorted(
             p for p in iter_source_paths(root, recursive, exclude_folders)
             if '.sortmedia' not in p.relative_to(root).parts and p.suffix.lower() in IMAGE_EXTENSIONS
         ))
         if source.is_file() and source.suffix.lower() not in IMAGE_EXTENSIONS:
             raise ValueError('Choose a supported Motion Photo image')
+        # Reporting is opt-in. Existing callers retain fail-closed behavior.
+        def problem(path, error):
+            if report is None or source.is_file():
+                raise error
+            report.problems.append((path, str(error)))
+
         metadata = {}
         for offset in range(0, len(paths), 250):
-            metadata.update(metadata_for_files(paths[offset:offset+250]))
-        exports = []
-        reserved = set()
+            batch = paths[offset:offset+250]
+            try:
+                metadata.update(metadata_for_files(batch))
+            except MetadataError:
+                if report is None or source.is_file():
+                    raise
+                # Isolate bad records without treating unreadable metadata as
+                # ordinary photos or weakening the strict metadata reader.
+                for path in batch:
+                    try:
+                        metadata.update(metadata_for_files([path]))
+                    except MetadataError as error:
+                        problem(path, error)
+        candidates = []
         for path in paths:
-            if not motion_photo_evidence(metadata.get(path.resolve(), {})):
-                if source.is_file():
-                    raise ValueError('Source has no recognized Motion Photo metadata')
+            if path.resolve() not in metadata:
                 continue
+            if motion_photo_evidence(metadata[path.resolve()]):
+                candidates.append(path)
+            elif source.is_file():
+                raise ValueError('Source has no recognized Motion Photo metadata')
+            elif report is not None:
+                report.ordinary.append(path)
+        # A whole-source-size estimate is conservative: extracted video cannot
+        # exceed its original. Check before starting the first extraction.
+        if candidates:
+            ensure_space(scratch, sum(path.stat().st_size for path in candidates))
+        names = {}
+        for path in candidates:
+            names.setdefault(path.relative_to(root).with_suffix('.mp4'), []).append(path)
+        exports = []
+        for number, path in enumerate(candidates):
             relative = path.relative_to(root).with_suffix('.mp4')
-            if relative in reserved:
-                raise ValueError(f'Multiple photos would export to the same filename: {relative}')
-            reserved.add(relative)
+            if len(names[relative]) != 1:
+                problem(path, ValueError(f'Multiple photos would export to the same filename: {relative}'))
+                continue
             if destination:
-                target = destination / relative
-                if target.exists() or target.is_symlink():
-                    raise FileExistsError(f'Export destination already exists: {target}')
-                parent = target.parent
-                while parent != destination:
-                    if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
-                        raise ValueError(f'Unsafe export directory: {parent}')
-                    parent = parent.parent
+                try:
+                    _check_target(destination, relative)
+                except (FileExistsError, ValueError) as error:
+                    problem(path, error)
+                    continue
             original_digest = file_sha256(path)
-            staged = Path(scratch) / f'{len(exports)}.mp4'
+            staged = scratch / f'{number}.mp4'
+            ensure_space(scratch, path.stat().st_size)
             try:
                 _extract(path, staged)
-            except subprocess.TimeoutExpired as error:
-                raise ValueError(f'Motion Photo extraction timed out: {path}') from error
+            except (ValueError, subprocess.TimeoutExpired) as error:
+                staged.unlink(missing_ok=True)
+                problem(path, ValueError(f'Cannot extract video: {error}'))
+                continue
             if path.is_symlink() or file_sha256(path) != original_digest:
                 raise ValueError(f'Motion Photo changed during extraction: {path}')
             exports.append(MotionExport(path, relative, staged, original_digest, file_sha256(staged)))
-        if destination and sum(e.staged.stat().st_size for e in exports) > shutil.disk_usage(destination).free:
-            raise OSError('Insufficient space for Motion Photo exports')
+        if destination and exports:
+            ensure_space(destination, sum(e.staged.stat().st_size for e in exports))
         yield tuple(exports)
+
+
+def _check_target(destination: Path, relative: Path) -> None:
+    if relative.is_absolute() or '..' in relative.parts or not relative.parts:
+        raise ValueError('Unsafe export relative path')
+    target = destination / relative
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(f'Export destination already exists: {target}')
+    parent = target.parent
+    while parent != destination:
+        if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+            raise ValueError(f'Unsafe export directory: {parent}')
+        parent = parent.parent
 
 
 def apply_motion_exports(exports: tuple[MotionExport, ...], destination: Path, state_root: Path) -> str | None:
@@ -251,16 +329,10 @@ def apply_motion_exports(exports: tuple[MotionExport, ...], destination: Path, s
     for export in exports:
         if export.source.is_symlink() or file_sha256(export.source) != export.source_digest:
             raise ValueError(f'Motion Photo changed since export plan: {export.source}')
-        target = destination / export.relative
-        if target.exists() or target.is_symlink():
-            raise FileExistsError(f'Export destination already exists: {target}')
-        parent = target.parent
-        while parent != destination:
-            if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
-                raise ValueError(f'Unsafe export directory: {parent}')
-            parent = parent.parent
+        _check_target(destination, export.relative)
     if not exports:
         return None
+    ensure_space(destination, sum(e.staged.stat().st_size for e in exports))
     journal = RunJournal(state_root.resolve(), 'copy')
     try:
         for export in exports:
@@ -277,32 +349,34 @@ def apply_motion_exports(exports: tuple[MotionExport, ...], destination: Path, s
     return journal.run_id
 
 
-def open_motion_exports(exports: tuple[MotionExport, ...]) -> Path | None:
+def open_motion_exports(exports: tuple[MotionExport, ...], *, temp_directory: Path | None = None) -> Path | None:
     """Retain private temporary videos because desktop openers return early."""
     if not exports:
         return None
     opener = shutil.which('xdg-open')
     if opener is None:
         raise ValueError('No desktop video opener found (xdg-open); use Export videos instead')
-    cache = Path(tempfile.mkdtemp(prefix='sortmedia-motion-player-'))
-    launched = False
-    try:
-        for export in exports:
-            target = cache / export.relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            copy_no_replace(export.staged, target, expected_digest=export.digest)
-        for export in exports:
-            try:
-                result = subprocess.run([opener, str(cache / export.relative)], capture_output=True, timeout=30)
-            except subprocess.TimeoutExpired as error:
-                # A player may already have started; leave its file available.
+    with playback_directory(temp_directory) as cache:
+        launched = False
+        try:
+            ensure_space(cache, sum(export.staged.stat().st_size for export in exports))
+            for export in exports:
+                _check_target(cache, export.relative)
+                target = cache / export.relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                copy_no_replace(export.staged, target, expected_digest=export.digest)
+            record_playback(cache, {str(export.relative): export.digest for export in exports})
+            for export in exports:
+                try:
+                    result = subprocess.run([opener, str(cache / export.relative)], capture_output=True, timeout=30)
+                except subprocess.TimeoutExpired as error:
+                    launched = True
+                    raise ValueError(f'Video player opening timed out; temporary videos: {cache}') from error
+                if result.returncode:
+                    raise ValueError(f'Could not open video player: {result.stderr.decode(errors="replace").strip()}; temporary videos: {cache}')
                 launched = True
-                raise ValueError(f'Video player opening timed out; temporary videos: {cache}') from error
-            if result.returncode:
-                raise ValueError(f'Could not open video player: {result.stderr.decode(errors="replace").strip()}; temporary videos: {cache}')
-            launched = True
-    except BaseException:
-        if not launched:
-            shutil.rmtree(cache)
-        raise
+        except BaseException:
+            if not launched:
+                shutil.rmtree(cache)
+            raise
     return cache

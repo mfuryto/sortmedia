@@ -1,5 +1,18 @@
 # Release notes
 
+## Unreleased
+
+- Verify pinned public Pixel 9 Pro XL HDR and Galaxy A34 5G analysis samples
+  without bundling third-party media; record source/video hashes and undo checks.
+- Prefer Samsung native video data, resolve bounded mpv2 ranges and support
+  Pixel JPEG GainMap items during strict offset extraction.
+- Report ready, ordinary and problem files in folder plans. Require EXPORT VALID
+  or OPEN VALID to skip problems explicitly; default strict API behavior remains.
+- Allow a temporary-storage folder, preflight conservative extraction capacity,
+  recheck publication/playback space, and offer explicit cleanup of registered,
+  unchanged playback copies older than seven days. Originals stay untouched.
+- No version bump or new package publication accompanies these source changes.
+
 ## 1.1.0 — 2026-12-17
 
 - Add menu option 7, Manage Motion Photo videos, with export plans, journaled

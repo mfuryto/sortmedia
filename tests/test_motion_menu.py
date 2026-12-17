@@ -33,7 +33,7 @@ class MotionMenuTests(unittest.TestCase):
 
     def menu(self, answers):
         values = iter(['7'] + answers)
-        return interactive_menu(self.root, lambda _: next(values))
+        return interactive_menu(self.root, lambda prompt: '' if prompt.startswith('Temporary storage folder') else next(values))
 
     def test_file_plan_leaves_no_export_or_history(self):
         self.assertEqual(self.menu(['1',str(self.source),str(self.dest)]),0)
@@ -72,7 +72,7 @@ class MotionMenuTests(unittest.TestCase):
             if source.name.startswith('z'): raise ValueError('invalid video')
             output.write_bytes(VIDEO)
         self.extract.side_effect = extract
-        self.assertEqual(self.menu(['2',str(self.photos),'no','',str(self.dest)]),1)
+        self.assertEqual(self.menu(['2',str(self.photos),'no','',str(self.dest),'cancel']),0)
         self.assertFalse(list(self.dest.iterdir()))
         self.assertFalse(self.state.exists())
 

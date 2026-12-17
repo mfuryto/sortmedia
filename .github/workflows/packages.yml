@@ -14,6 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y libimage-exiftool-perl python3-pil python3-tomli ffmpeg
       - run: PYTHONPATH=src python3 -m unittest discover -s tests -v
+      - name: Verify pinned public real-device analysis samples
+        run: PYTHONPATH=src python3 scripts/verify-motion-devices.py --download --directory /tmp/sortmedia-device-fixtures --report motion-device-verification.json
       - run: PYTHONPATH=src python3 scripts/verify-library.py --groups 3500 --apply-groups 500 --report library-verification.json
       - run: sudo env PYTHONPATH="$PWD/src" python3 scripts/verify-full-disk.py --report full-disk-verification.json
       - uses: actions/upload-artifact@v4
@@ -22,6 +24,7 @@ jobs:
           path: |
             library-verification.json
             full-disk-verification.json
+            motion-device-verification.json
       - run: ./scripts/build-deb.sh && dpkg-deb --info dist/*.deb
       - name: Download the published upgrade baseline
         env:

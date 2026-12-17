@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/NightMean/MotionPhotoSamples",
+  "revision": "f2f1f93db1d01bbdb8d71122d3bbe2dba59a2a78",
+  "permission_context": "Upstream README explicitly supplies sample Motion Photos for analysis. No general redistribution license is present. Download for opt-in verification only; do not vendor or ship media.",
+  "samples": [
+    {
+      "filename": "pixel9-pro-xl.jpg",
+      "upstream_path": "Google Motion Photo/Pixel 9 Pro XL - Ultra HDR.jpg",
+      "model": "Pixel 9 Pro XL",
+      "size": 4776912,
+      "sha256": "ac0d8ac4560aa2137316678058c6723aa8a72d009475f0aa1fff87cb7dd8a4e7",
+      "video_size": 3022367,
+      "video_sha256": "0ce817ec72d3e1edd86837696e398e79dd0674b664765289d1a6ed235fbd3480",
+      "layout": "Google Motion Photo JPEG with HDR GainMap"
+    },
+    {
+      "filename": "samsung-a34.jpg",
+      "upstream_path": "Samsung Motion Photo/Galaxy A34 5G - MP, no HDR, Google MP header, Samsung mpv2 trailer.jpg",
+      "model": "Galaxy A34 5G",
+      "size": 7630687,
+      "sha256": "8b4de80def81867630fe0f28c3051053ff0b76b7249f91b9d515a2e67ba04a8a",
+      "video_size": 4299219,
+      "video_sha256": "b4104495a78cede89142180f79f9cf62ca11df9941911cf97774811d29f98f28",
+      "layout": "Samsung SEF mpv2 with Google metadata and trailer padding"
+    }
+  ]
+}

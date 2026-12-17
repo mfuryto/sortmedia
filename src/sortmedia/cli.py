@@ -133,6 +133,7 @@ More documentation: man sortmedia""",
     result.add_argument("--max-depth", type=int, help="maximum recursive depth; 0 scans only the source directory")
     result.add_argument("--live-photo-videos", choices=("include", "leave", "trash"), help="override Live Photo short-video handling")
     result.add_argument("--filename-date-order", choices=DATE_ORDERS, help="filename dates: ymd (default), or opt in to dmy/mdy year-last dates")
+    result.add_argument("--temp-directory", type=Path, metavar="DIR", help="existing scratch folder for --extract-motion-video")
     result.add_argument("--extract-motion-video", type=Path, metavar="PHOTO", help="export one Motion Photo video; preview unless --copy is supplied; requires --destination")
     result.add_argument("--history", action="store_true", help="show runs recorded in the current directory")
     result.add_argument("--undo", nargs="?", const="latest", metavar="RUN_ID", help="undo the latest or selected run")
@@ -363,20 +364,41 @@ def update_config_interactive(
 
 
 def manage_motion_photos(current: Path, input_fn: Callable[[str], str]) -> int:
-    from .motion_export import prepare_motion_exports, apply_motion_exports, open_motion_exports
+    from .motion_export import prepare_motion_exports, apply_motion_exports, open_motion_exports, MotionExportReport
+    from .motion_storage import list_old_playback, clean_old_playback
     print("\nManage Motion Photo videos")
     print("1) Show export plan (no video playback)")
     print("2) Export videos (keep originals)")
     print("3) Open videos in the default video player")
+    print("4) Clean up old temporary playback copies")
     print("q) Cancel")
     action = input_fn("Select an action: ").strip().lower()
     if action in {"q", "quit", "exit"}:
         return 0
-    if action not in {"1", "2", "3"}:
+    if action not in {"1", "2", "3", "4"}:
         print("Invalid selection.", file=sys.stderr)
         return 1
     progress = None
     try:
+        entered_temp = input_fn("Temporary storage folder [system default]: ").strip()
+        temp_directory = Path(entered_temp).expanduser() if entered_temp else None
+        if temp_directory is not None and not temp_directory.is_absolute():
+            temp_directory = current / temp_directory
+        if action == "4":
+            caches = list_old_playback(temp_directory)
+            if not caches:
+                print("No eligible playback copies older than 7 days found.")
+                return 0
+            for cache in caches:
+                print(f"  {cache.path} ({format_size(cache.size)})")
+            print("Only unchanged Sortmedia playback copies older than 7 days are eligible.")
+            print("Close video players using these copies before continuing. Original photos and saved exports are kept.")
+            if input_fn("Type CLEAN to remove these temporary copies: ").strip() != "CLEAN":
+                print("No temporary copies removed.")
+                return 0
+            count = clean_old_playback(caches, temp_directory)
+            print(f"Removed {count} old playback cache(s).")
+            return 0
         entered = Path(_prompt("Photo or folder", str(current), input_fn)).expanduser()
         source = entered if entered.is_absolute() else current / entered
         recursive = False
@@ -391,12 +413,16 @@ def manage_motion_photos(current: Path, input_fn: Callable[[str], str]) -> int:
             destination = destination.resolve()
         state_root = current / ".sortmedia"
         progress = _MaintenanceProgress("Checking Motion Photos")
+        report = MotionExportReport()
         with prepare_motion_exports(source, destination, state_root, recursive=recursive,
-                                    exclude_folders=exclusions) as exports:
+                                    exclude_folders=exclusions, temp_directory=temp_directory, report=report) as exports:
             progress.finish()
             progress = None
+            print(f"Summary: {len(exports)} ready, {len(report.ordinary)} ordinary photo(s), {len(report.problems)} problem file(s).")
+            for path, reason in report.problems:
+                print(f"  Problem: {path}: {reason}")
             if not exports:
-                print("No metadata-confirmed Motion Photos found.")
+                print("No videos ready for export. No exports saved and no player opened.")
                 return 0
             print(f"\nExport plan: {len(exports)} video(s). Original photos are kept unchanged.")
             for export in exports:
@@ -406,7 +432,10 @@ def manage_motion_photos(current: Path, input_fn: Callable[[str], str]) -> int:
                 print("Plan only. No exports saved and no player opened.")
                 return 0
             if action == "2":
-                if input_fn("Type EXPORT to save these videos: ").strip() != "EXPORT":
+                token = "EXPORT VALID" if report.problems else "EXPORT"
+                if report.problems:
+                    print("Problem files will be skipped only if you explicitly choose to export the ready videos.")
+                if input_fn(f"Type {token} to save these videos: ").strip() != token:
                     print("No exports saved.")
                     return 0
                 run_id = apply_motion_exports(exports, destination, state_root)
@@ -414,10 +443,13 @@ def manage_motion_photos(current: Path, input_fn: Callable[[str], str]) -> int:
                 print(f"Run sortmedia --undo from {current} to undo this export.")
             else:
                 print("Each video opens in your desktop's default player. Temporary copies remain until system cleanup.")
-                if input_fn("Type OPEN to open these videos: ").strip() != "OPEN":
+                token = "OPEN VALID" if report.problems else "OPEN"
+                if report.problems:
+                    print("Problem files will be skipped only if you explicitly choose to open the ready videos.")
+                if input_fn(f"Type {token} to open these videos: ").strip() != token:
                     print("No player opened.")
                     return 0
-                cache = open_motion_exports(exports)
+                cache = open_motion_exports(exports, temp_directory=temp_directory)
                 print(f"Opened {len(exports)} video(s). Temporary videos: {cache}")
         return 0
     except (OSError, RuntimeError, ValueError) as error:
@@ -645,12 +677,14 @@ def main(argv: list[str] | None = None) -> int:
             parser().error("--extract-motion-video requires --destination and accepts --preview or --copy, without job/history options")
         from .motion_export import export_motion_video
         try:
-            target = export_motion_video(args.extract_motion_video, args.destination, state_root, apply=args.operation == "copy")
-        except (OSError, ValueError) as error:
+            target = export_motion_video(args.extract_motion_video, args.destination, state_root, apply=args.operation == "copy", temp_directory=args.temp_directory)
+        except (OSError, RuntimeError, ValueError) as error:
             print(f"Error: {error}", file=sys.stderr)
             return 1
         print(f"{'Exported' if args.operation == 'copy' else 'Would export'}: {target}")
         return 0
+    if args.temp_directory is not None:
+        parser().error("--temp-directory requires --extract-motion-video")
     if args.history:
         runs = list_runs(state_root)
         if not runs:

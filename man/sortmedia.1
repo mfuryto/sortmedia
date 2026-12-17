@@ -378,8 +378,9 @@ Use --extract-motion-video PHOTO --destination DIR to preview export of one
 embedded video. Add --copy to write PHOTO_BASENAME.mp4. The directory must
 exist; existing files and symlinks are rejected. Originals are never modified.
 ExifTool dedicated MotionPhotoVideo or EmbeddedVideoFile fields are preferred.
-JPEG Pixel MicroVideo and simple Google two-item containers also support a
-strict XMP-length fallback; padding and ambiguous layouts are rejected.
+JPEG Pixel MicroVideo and Google containers also support a strict XMP-length
+fallback; padding and ambiguous layouts are rejected. Unreleased source adds
+JPEG GainMap items, native Samsung payload preference and bounded mpv2 ranges.
 Missing video, extraction warnings and malformed MP4 framing fail explicitly.
 Container checks do not certify codec playback. No transcoding is performed.
 .PP
@@ -394,7 +395,10 @@ Choose Show export plan, Export videos, or Open videos in the default video
 player. A source can be one photo or a folder. Folders support recursive search
 and folder exclusions. Internal .sortmedia directories and symbolic links are
 skipped. Folder exports retain relative subdirectories. Plans check every video
-and destination before publication. Existing outputs and ambiguous names abort.
+and destination before publication. Unreleased source reports ready, ordinary
+and problem files. When problems exist, EXPORT VALID or OPEN VALID explicitly
+selects only ready videos; plain EXPORT or OPEN cancels. Single-file errors,
+source changes, filesystem errors and insufficient capacity still abort.
 .PP
 Type EXPORT to save the plan, or OPEN to launch each selected video separately.
 Saved batches have one undo run under the menu working directory's .sortmedia.
@@ -402,3 +406,17 @@ Original photos are never changed. Opening requires xdg-open, a graphical deskto
 and a video association. Private temporary playback copies remain until system
 cleanup; their location is printed, and they are not recorded as saved exports.
 Allow temporary space for all selected videos even when viewing only the plan.
+
+.SH MOTION PHOTO TEMPORARY STORAGE (UNRELEASED)
+The menu accepts an existing temporary-storage folder; blank uses the system
+default. CLI export accepts --temp-directory DIR. Use owner-only managed storage
+and reserve enough free space for original file sizes plus 1 MiB before extraction.
+Playback and publication recheck space; quotas and concurrent writes can still
+cause failures. Normal cancellation and handled failures remove staging.
+.PP
+Menu action 4 inside Manage Motion Photo videos previews registered, unchanged
+playback copies older than seven days. Close external players before typing
+CLEAN. Cleanup rechecks ownership, recorded hashes and Sortmedia launch leases;
+it excludes staging, symlinks, hard links, edited/unknown files, originals and
+saved exports. Untracked 1.1.0 caches are not automatically removed. These changes
+are newer than the published 1.1.0 DEB.

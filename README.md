@@ -386,7 +386,9 @@ leave/trash settings do not edit an embedded Android video. AVIF is not added
 to the supported extension list by this change. Generated JPEG/MP4 fixtures test
 Google container, legacy Pixel and native Samsung SEF metadata with ExifTool;
 playback in every vendor gallery, HEIC device variants and all firmware versions
-are not certified. Motion Photo support is included in version 1.1.0.
+are not certified. Unreleased device verification additionally checks pinned
+public Pixel 9 Pro XL HDR and Galaxy A34 5G samples: see
+[device-fixture provenance and reproduction](docs/MOTION_DEVICE_VERIFICATION.md). Motion Photo support is included in version 1.1.0.
 
 Start `sortmedia` without arguments for the interactive menu and choose
 **7) Manage Motion Photo videos**. Choose an action:
@@ -396,14 +398,23 @@ Start `sortmedia` without arguments for the interactive menu and choose
 - **Export videos:** review the plan, then type `EXPORT` to save separate MP4s.
 - **Open videos in the default video player:** review the selection, then type
   `OPEN` to launch the desktop player through `xdg-open`.
+- **Clean up old temporary playback copies (unreleased):** review eligible copies
+  older than seven days, close players using them, then type `CLEAN`.
 
 Enter a photo or folder path (relative paths use the menu's working directory).
 Folders offer recursion and folder exclusions, using the selected folder's local
 configuration defaults. Internal `.sortmedia` directories and symbolic links
-are skipped. Ordinary photos are ignored in folder mode; recognized Motion Photos
-with missing or invalid video stop the whole plan before exports start. Folder
-exports preserve relative subdirectories. All destination names are checked
-before writing; collisions between selected photos or existing outputs abort.
+are skipped. In the source after 1.1.0, folder plans report counts of ready
+videos, ordinary photos and problem files, with a reason for each problem.
+Unreadable metadata is always a problem, never an ordinary photo. No output is
+written during planning. If there are problems, applying only ready videos
+requires the exact confirmation `EXPORT VALID` (or `OPEN VALID` for playback);
+plain `EXPORT`/`OPEN` cancels. When every file is valid, the usual confirmations
+apply. Single-file failures still stop immediately. Folder exports preserve
+relative subdirectories. All destination names are checked before writing;
+collisions are problems, and every member of an ambiguous name is excluded
+from the ready set. Source changes, filesystem errors and insufficient space
+abort rather than being treated as skippable media problems.
 The export folder must already exist. A failed batch attempts to undo its own
 outputs, and every saved batch has one undo run in the menu's working directory.
 Empty directories may remain after cancellation of a failed batch or undo.
@@ -418,6 +429,25 @@ removal once playback is finished. These copies are not saved exports and have
 no undo entry. The menu prints their location. Player errors are reported; on a
 partial launch, temporary videos remain available to players already started.
 
+Unreleased storage improvements: the menu asks for an existing temporary-storage
+folder (blank uses the system default). CLI single-file export accepts
+`--temp-directory DIR`. Sortmedia uses an owner-only managed subdirectory.
+Before extraction, it checks filesystem free space against the complete original
+sizes of selected Motion Photos plus a 1 MiB reserve; this is a conservative
+upper bound, not an exact video-size estimate. Playback checks space again for
+its retained copies, and export checks the destination again before writing.
+Quotas, concurrent external writes and journal growth can still cause runtime
+failures. Staging is removed on normal exit, cancellation and handled failures.
+A killed process can leave staging for system cleanup.
+
+The cleanup action touches only registered, unchanged playback copies older than
+seven days in the selected managed storage. Active Sortmedia launch leases,
+symlinks, hard-linked/edited/unregistered files, staging directories, original
+photos and saved exports are excluded. It rechecks the selection before removal.
+Close external players first: their lifetime cannot be inferred from `xdg-open`.
+Older untracked 1.1.0 temporary directories are deliberately not auto-discovered
+or deleted. These storage/reporting changes are not in the published 1.1.0 DEB.
+
 The command-line export below operates on one photo at a time and never alters the original:
 
 ```bash
@@ -431,7 +461,10 @@ The first command previews; `--copy` publishes a separate `PXL.MP.mp4`.
 The export directory must already exist. Existing names (including symbolic
 links) cause an error rather than being replaced. Export uses ExifTool's dedicated
 `MotionPhotoVideo` / `EmbeddedVideoFile` binary fields, with a bounded JPEG XMP
-length fallback for Pixel MicroVideo and simple two-item Google containers.
+length fallback for Pixel MicroVideo and Google containers. The unreleased
+source also accepts JPEG GainMap items in Pixel HDR containers, prefers Samsung's
+native payload over its padded Google field and resolves native `mpv2` range
+records with strict bounds checks.
 The fallback requires an exact JPEG/video boundary and rejects padding or
 ambiguous layouts. Every export checks complete MP4 box framing. Missing video, stale metadata, unsupported layouts, extraction
 warnings and malformed output fail explicitly. This is a container check,
