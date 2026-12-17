@@ -1,19 +1,32 @@
 # Sortmedia release verification
 
-Version 1.1.0 adds Motion Photo detection, protected duplicate handling,
-MP naming, optional video export and interactive management. The final main
-commit must pass CI before tagging and publication. CI upgrades the published
-1.0.0 DEB to the candidate version; historical 0.4.0 and 1.0.0 releases remain
+Version 1.2.0 hardens Motion Photo export, adds per-file folder reports and
+explicit valid-only confirmations, and manages temporary storage with capacity
+checks and conservative playback cleanup. Original photos remain intact.
+The final main commit must pass CI before tagging and publication. CI upgrades
+the published 1.1.0 DEB to the candidate version; historical releases remain
 available. CI artifacts remain distinct from published release assets.
 
-The suite now contains 255 tests, including generated JPEG+MP4 Google container,
+The suite contains 275 tests, including generated JPEG+MP4 Google container,
 legacy Pixel MicroVideo and native Samsung SEF fixtures. They verify exact
 video export bytes, single-file and batch undo, preview/apply parity, metadata
-protection and MP names. Menu tests cover plans, export, default-player launching,
-exclusions, collisions, source changes, cancellation and rollback. Player launches
-are mocked in automated tests: actual desktop associations/playback and all
-camera firmware/HEIC variants are not certified. Opening requires xdg-open and
-a configured graphical desktop video player. Saved originals remain unchanged.
+protection and MP names. Menu/storage tests cover plans, explicit valid-only
+selection, metadata failures, collisions, source changes, rollback, capacity,
+custom scratch folders and confirmed cleanup of unchanged old playback copies.
+
+A separate [real-device verifier](MOTION_DEVICE_VERIFICATION.md) checks pinned
+public Pixel 9 Pro XL HDR and Samsung Galaxy A34 5G files for detection, exact
+video SHA-256, preview, export, undo and original preservation. ExifTool 12.40
+and 13.44 passed locally; CI records the version actually used. Source media are
+analysis-only downloads, not redistributed assets. The uploaded report contains
+provenance and hashes without GPS or media contents.
+
+Player launches are mocked in automated tests: desktop associations/playback
+and all camera firmware/HEIC variants are not certified. Opening requires
+xdg-open and a configured graphical desktop video player. Temporary capacity
+estimates use full source sizes plus reserve; filesystem quotas and concurrent
+external writes can still cause failures. Cleanup requires external players to
+be closed and deliberately leaves untracked 1.1.0 playback directories alone.
 
 The large-library and journal measurements below were collected for 1.0.0 and
 retain their original version labels. Current CI reruns the library, full-disk,
@@ -27,8 +40,8 @@ Run the complete suite with dependencies installed:
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-The Debian CI job runs the suite, both verification tools below, package
-installation checks and uploads JSON evidence as `pre-1.0-verification`.
+The Debian CI job runs the suite, real-device checks, both verification tools below,
+package installation checks and uploads JSON evidence as `library-verification`.
 Fedora and Alpine run the suite too. Inspect the actual run for skips; a green
 suite with an unavailable second filesystem is not cross-filesystem evidence.
 
@@ -227,8 +240,8 @@ SQLite recovery may write to history when opening a hot rollback journal.
 Large jobs still incur per-operation synchronization and validation costs.
 Benchmark disposable data on intended storage before advertising a scale.
 
-The 1.1.0 version fields and [release notes](../CHANGELOG.md) are
-updated together. CI installs the actually published 1.0.0 DEB and upgrades to
+The 1.2.0 version fields and [release notes](../CHANGELOG.md) are
+updated together. CI installs the actually published 1.1.0 DEB and upgrades to
 the candidate package, checking both reported versions. Supported package and
 prefix installs include these notes and the readiness guide.
 
