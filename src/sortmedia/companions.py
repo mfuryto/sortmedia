@@ -63,9 +63,18 @@ def group_members(media: list[Path]) -> list[CompanionMember]:
     return result
 
 
+def numbered_basename(base: str, counter: int, preserve_mp: bool = False) -> str:
+    if counter == 1:
+        return base
+    if preserve_mp and base.endswith('MP'):
+        marker = '.MP' if base.endswith('.MP') else '_MP' if base.endswith('_MP') else 'MP'
+        return f"{base[:-len(marker)]}_{counter}{marker}"
+    return f"{base}_{counter}"
+
+
 def allocate_names(
     directory: Path, base: str, members: list[CompanionMember], mode: str,
-    reserved: set[Path] | None = None,
+    reserved: set[Path] | None = None, *, preserve_mp: bool = False,
 ) -> list[Path] | None:
     """Choose one basename for the entire group, considering every member."""
     reserved = reserved if reserved is not None else set()
@@ -76,7 +85,7 @@ def allocate_names(
     reserved_names = {path.name.casefold() for path in reserved if path.parent == directory}
     counter = 1
     while True:
-        name = base if counter == 1 else f"{base}_{counter}"
+        name = numbered_basename(base, counter, preserve_mp)
         targets = [directory / (name + member.suffix) for member in members]
         collision = False
         for member, target in zip(members, targets):

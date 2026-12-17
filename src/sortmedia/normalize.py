@@ -7,6 +7,7 @@ from typing import Callable
 import uuid
 
 from .companions import group_members
+from .motion import motion_photo_evidence, motion_basename
 from .exclusions import iter_source_paths
 from .locking import locked_directory
 from .filename_dates import parse_filename_date
@@ -107,7 +108,8 @@ def plan_filename_normalization(
         recorded, date_source = recorded_date(
             primary, config.timezone, metadata.get(primary.resolve(), {}), config.filename_date_order
         )
-        target_base = _render_base(primary, recorded, config)
+        protected = any(path.suffix.lower() in IMAGE_EXTENSIONS and motion_photo_evidence(metadata.get(path.resolve(), {})) for path in paths)
+        target_base = motion_basename(_render_base(primary, recorded, config), protected)
         members = group_members(paths)
         for member in members:
             source = member.source

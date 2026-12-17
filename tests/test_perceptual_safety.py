@@ -54,7 +54,7 @@ class PerceptualSafetyTests(unittest.TestCase):
             for path in [live, *internal]:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b'fixture')
-            with patch('sortmedia.core._image_fingerprint', return_value=(0, 0, (1, 2, 3))) as fingerprint:
+            with patch('sortmedia.core.metadata_for_files', return_value={}), patch('sortmedia.core._image_fingerprint', return_value=(0, 0, (1, 2, 3))) as fingerprint:
                 index = PerceptualIndex(archive, set())
             self.assertEqual([call.args[0] for call in fingerprint.call_args_list], [live])
             self.assertEqual([path for path, _ in index.items], [live])

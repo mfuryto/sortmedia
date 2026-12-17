@@ -61,6 +61,8 @@ class ConsoleReporter(Reporter):
             print(f"[excluded] {values['path']} (rule: {values['pattern']})")
         elif kind == "duplicate":
             print(f"[duplicate:{values['method']}] {values['source']} ~= {values['existing']} (skipped)")
+        elif kind == "motion_photo":
+            print(f"[motion-photo metadata] {values['source']} (whole file retained; visual duplicate filtering disabled)")
         elif kind == "file":
             print(f"[{values['date_source']}] {values['source']} -> {values['destination']}")
         elif kind == "live_photo_video":

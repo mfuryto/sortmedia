@@ -11,12 +11,13 @@ import os
 import shutil
 import uuid
 
-from .companions import (MEDIA_EXTENSIONS, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, SIDECAR_EXTENSIONS, CompanionMember, group_members, allocate_names)
+from .companions import (MEDIA_EXTENSIONS, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, SIDECAR_EXTENSIONS, CompanionMember, group_members, allocate_names, numbered_basename)
 from .exclusions import iter_source_paths
 from .filename_dates import parse_filename_date, validate_date_order
 from .fileops import IntegrityError, copy_no_replace, move_no_replace
 from .config import JobConfig
 from .metadata import MetadataError, metadata_for_files
+from .motion import motion_photo_evidence, motion_basename
 from .locking import lock_directories
 from .history import RunJournal
 from .reporting import ConsoleReporter, Reporter
@@ -172,7 +173,7 @@ def recorded_date(
     return datetime.fromtimestamp(stat.st_mtime), "filesystem-modified"
 
 
-def _available_destination(path: Path, duplicate_mode: str) -> Path | None:
+def _available_destination(path: Path, duplicate_mode: str, preserve_mp: bool = False) -> Path | None:
     if not os.path.lexists(path):
         return path
     if duplicate_mode == "skip":
@@ -182,7 +183,7 @@ def _available_destination(path: Path, duplicate_mode: str) -> Path | None:
         return path
     counter = 2
     while True:
-        candidate = path.with_name(f"{path.stem}_{counter}{path.suffix}")
+        candidate = path.with_name(numbered_basename(path.stem, counter, preserve_mp) + path.suffix)
         if not os.path.lexists(candidate):
             return candidate
         counter += 1
@@ -193,6 +194,8 @@ def plan_file(
     config: JobConfig,
     metadata: dict[str, object] | None = None,
 ) -> PlannedFile | None:
+    metadata = metadata_for(path) if metadata is None else metadata
+    protected = path.suffix.lower() in IMAGE_EXTENSIONS and bool(motion_photo_evidence(metadata))
     recorded, source = recorded_date(path, config.timezone, metadata, config.filename_date_order)
     values = {
         "year": recorded.strftime("%Y"),
@@ -204,7 +207,7 @@ def plan_file(
         "extension": path.suffix.lower().lstrip("."),
     }
     folder = config.layout.format(**values)
-    filename = config.filename.format(**values) + path.suffix.lower()
+    filename = motion_basename(config.filename.format(**values), protected) + path.suffix.lower()
     folder_path = Path(folder)
     if folder_path.is_absolute() or ".." in folder_path.parts:
         raise ValueError(f"Unsafe directory layout result: {folder}")
@@ -215,7 +218,7 @@ def plan_file(
     candidate = parent / filename
     if not parent.is_relative_to(root):
         raise ValueError(f"Destination escapes configured directory: {candidate}")
-    destination = _available_destination(candidate, config.duplicates)
+    destination = _available_destination(candidate, config.duplicates, protected)
     if destination is None:
         return None
     return PlannedFile(path, destination, source)
@@ -228,13 +231,15 @@ def plan_group(
     members: list[CompanionMember] | None = None,
 ) -> list[PlannedFile]:
     primary = min(paths, key=_group_priority)
-    metadata = metadata_cache.get(primary.resolve(), {}) if metadata_cache is not None else None
+    metadata_cache = metadata_for_files(paths) if metadata_cache is None else metadata_cache
+    metadata = metadata_cache.get(primary.resolve(), {})
+    protected = any(path.suffix.lower() in IMAGE_EXTENSIONS and motion_photo_evidence(metadata_cache.get(path.resolve(), {})) for path in paths)
     # Render an unsuffixed name first; collisions are resolved for all roles together.
     primary_plan = plan_file(primary, replace(config, duplicates="hash"), metadata)
     assert primary_plan is not None
     members = group_members(paths) if members is None else members
-    base = primary_plan.destination.name[:-len(primary.suffix)]
-    targets = allocate_names(primary_plan.destination.parent, base, members, config.duplicates, reserved)
+    base = motion_basename(primary_plan.destination.name[:-len(primary.suffix)], protected)
+    targets = allocate_names(primary_plan.destination.parent, base, members, config.duplicates, reserved, preserve_mp=protected)
     if targets is None:
         return []
     return [PlannedFile(member.source, target, primary_plan.date_source) for member, target in zip(members, targets)]
@@ -333,18 +338,32 @@ def _image_fingerprint(path: Path) -> tuple[int, int, tuple[int, int, int]] | No
 
 
 class PerceptualIndex:
-    def __init__(self, root: Path, excluded: set[Path]) -> None:
+    def __init__(self, root: Path, excluded: set[Path], metadata_cache: dict[Path, dict[str, object]] | None = None) -> None:
+        self.metadata = dict(metadata_cache or {})
         paths = [] if not root.is_dir() else [
             path for path in root.rglob("*")
             if ".sortmedia" not in path.relative_to(root).parts
-            and path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS and path.resolve() not in excluded
+            and not path.is_symlink() and path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS and path.resolve() not in excluded
         ]
+        for offset in range(0, len(paths), 250):
+            self.metadata.update(metadata_for_files(paths[offset:offset+250]))
+        protected_groups = {(path.parent, path.stem.casefold()) for path in paths
+                            if motion_photo_evidence(self.metadata.get(path.resolve(), {}))}
+        paths = [path for path in paths if (path.parent, path.stem.casefold()) not in protected_groups]
         workers = min(32, (os.cpu_count() or 1) + 4)
         with ThreadPoolExecutor(max_workers=workers) as executor:
             hashes = list(executor.map(_image_fingerprint, paths))
         self.items = [(path, value) for path, value in zip(paths, hashes) if value is not None]
 
+    def protected(self, path: Path) -> bool:
+        key = path.resolve()
+        if key not in self.metadata:
+            self.metadata.update(metadata_for_files([path]))
+        return bool(motion_photo_evidence(self.metadata.get(key, {})))
+
     def find(self, path: Path, threshold: int = 5) -> Path | None:
+        if self.protected(path):
+            return None
         value = _image_fingerprint(path)
         if value is None:
             return None
@@ -361,6 +380,8 @@ class PerceptualIndex:
         return None
 
     def add(self, path: Path) -> None:
+        if self.protected(path):
+            return
         value = _image_fingerprint(path)
         if value is not None:
             self.items.append((path, value))
@@ -516,7 +537,7 @@ def _plan_job(
     excluded = {path.resolve() for path in input_paths}
     relevant_sizes = {path.stat().st_size for path in input_paths}
     content_index = ContentIndex(config.destination, excluded, relevant_sizes) if config.duplicates == "hash" else None
-    perceptual_index = PerceptualIndex(config.destination, excluded) if config.perceptual_duplicates else None
+    perceptual_index = PerceptualIndex(config.destination, excluded, metadata_cache) if config.perceptual_duplicates else None
     reserved: set[Path] = set()
     known_groups: dict[tuple, Path] = {}
     for group_number, paths in enumerate(groups.values(), start=1):
@@ -527,6 +548,12 @@ def _plan_job(
             if config.live_photo_videos in {"leave", "trash"}
             else paths
         )
+        protected = False
+        for path in planned_paths:
+            evidence = motion_photo_evidence(metadata_cache.get(path.resolve(), {})) if path.suffix.lower() in IMAGE_EXTENSIONS else ()
+            if evidence:
+                protected = True
+                events.append(("motion_photo", dict(source=str(path), evidence=evidence, detection="metadata-only")))
         members = group_members(planned_paths)
         included = {member.source for member in members}
         excluded_companions = [member for member in group_members(paths) if member.source not in included]
@@ -537,7 +564,7 @@ def _plan_job(
         if content_index is not None:
             duplicate = known_groups.get(fingerprint) or content_index.find_group(members, digests)
         # Similarity alone cannot justify splitting or dropping a companion group.
-        if duplicate is None and perceptual_index is not None and len(members) == 1 and members[0].source.suffix.lower() in IMAGE_EXTENSIONS:
+        if duplicate is None and not protected and perceptual_index is not None and len(members) == 1 and members[0].source.suffix.lower() in IMAGE_EXTENSIONS:
             duplicate = perceptual_index.find(members[0].source)
             method = "perceptual"
         if duplicate is not None:
@@ -559,7 +586,7 @@ def _plan_job(
                                          digests[planned.source], identity[2], identity))
             if content_index is not None:
                 content_index.add(planned.destination, digests[planned.source], identity[2])
-            if perceptual_index is not None and planned.source.suffix.lower() in IMAGE_EXTENSIONS:
+            if not protected and perceptual_index is not None and planned.source.suffix.lower() in IMAGE_EXTENSIONS:
                 perceptual_index.add(planned.source)
         if plans and content_index is not None:
             known_groups[fingerprint] = plans[0].destination
