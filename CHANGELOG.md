@@ -1,5 +1,17 @@
 # Release notes
 
+## Unreleased
+
+- Add menu option 8 for paged local run history, per-operation details and
+  selected undo with a validated preview and exact run-ID confirmation. Preserve
+  active-run locks, hash/ownership checks and resumable recovery; journal changes
+  invalidate a pending confirmation. Show unavailable journals explicitly.
+- Record descriptive purpose and original-photo context for new video exports,
+  preserving the actual transfer source and existing journal/undo semantics.
+- Present Motion Photos alongside Live Photos in the README feature list and
+  remove the standalone version-specific promotion section.
+- Document the history menu under docs without changing the published version.
+
 ## 1.2.0 — 2026-12-17
 
 - Verify pinned public Pixel 9 Pro XL HDR and Galaxy A34 5G analysis samples

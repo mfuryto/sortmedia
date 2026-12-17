@@ -25,6 +25,7 @@ local config. For non-interactive scripts, select a job explicitly with
 | 5 — Permanently empty trash | [Trash cleanup](MAINTENANCE.md#permanently-empty-recoverable-trash) |
 | 6 — Normalize filenames | [Filename normalization](MAINTENANCE.md#normalize-filenames) |
 | 7 — Manage Motion Photo videos | [Motion Photos](MOTION_PHOTOS.md#manage-motion-photo-videos) |
+| 8 — Run history and undo (unreleased) | [Browse runs and select undo](HISTORY.md) |
 
 When a local config already exists, the menu can update its operation and
 directory layout in place. The same `.sortmedia.toml` is overwritten while its

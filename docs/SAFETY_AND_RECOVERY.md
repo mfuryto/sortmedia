@@ -96,7 +96,7 @@ do not make an entire job a single atomic transaction.
 
 ## Run history and undo
 
-The internal `.sortmedia/` state directory contains plans and run history. It
+The internal `.sortmedia/` state directory contains run history and recoverable trash. It
 is always excluded from recursive media scans.
 
 Every `copy` or `move` run is recorded in durable run history under
@@ -107,6 +107,11 @@ sortmedia --history
 sortmedia --undo
 sortmedia --undo RUN_ID
 ```
+
+Unreleased menu option **8) Run history and undo** adds paged run details, a
+validated undo preview and confirmation of a specific run ID. See the
+[history manual](HISTORY.md) for the complete workflow. Existing CLI commands
+and recovery checks remain available.
 
 ## Journal format and interrupted runs
 

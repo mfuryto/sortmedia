@@ -3,7 +3,7 @@
 [Project overview](../README.md) · [Release notes](../CHANGELOG.md)
 
 Start with installation and usage. The remaining guides cover individual tasks
-and the safety rules behind them. These manuals describe Sortmedia 1.2.0.
+and the safety rules behind them. These manuals describe Sortmedia 1.2.0, with newer source features marked as unreleased.
 
 ## Recommended first run
 
@@ -23,6 +23,7 @@ and the safety rules behind them. These manuals describe Sortmedia 1.2.0.
 - [Related files, duplicates and metadata](MEDIA_HANDLING.md): shared names, sidecars and date fallback.
 - [Library maintenance](MAINTENANCE.md): Apple Live Photo cleanup, trash and filename normalization.
 - [Android Motion Photos](MOTION_PHOTOS.md): recognition, protected duplicates, export plans, MP4 export, playback and temporary storage.
+- [Run history and selected undo](HISTORY.md): inspect past operations and choose a run in the menu (unreleased).
 - [Safety, history and recovery](SAFETY_AND_RECOVERY.md): preflight, directory locks, integrity verification and undo.
 - [Automation and integrations](AUTOMATION.md): scheduled jobs and Plex library exclusions.
 
