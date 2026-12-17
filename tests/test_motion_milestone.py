@@ -138,3 +138,33 @@ class MotionMilestoneTests(unittest.TestCase):
             self.assertEqual(len(sample['sha256']),64)
             self.assertEqual(len(sample['video_sha256']),64)
             self.assertGreater(sample['size'],sample['video_size'])
+
+    def test_source_changed_on_failed_extraction_is_fatal_even_with_report(self):
+        def extract(source, output):
+            source.write_bytes(b'changed by external program')
+            raise ValueError('invalid clip')
+        self.extract.side_effect=extract
+        with self.assertRaisesRegex(ValueError,'changed during extraction'):
+            with prepare_motion_exports(self.photos,self.dest,self.state,report=MotionExportReport()):pass
+        self.assertFalse(list(self.dest.iterdir()))
+
+    def test_cleanup_menu_requires_confirmation_then_removes_only_playback(self):
+        import time
+        from sortmedia.motion_storage import playback_directory, record_playback, RETENTION_SECONDS
+        from sortmedia.history import file_sha256
+        scratch=self.root/'scratch'
+        scratch.mkdir()
+        with playback_directory(scratch) as cache:
+            video=cache/'video.mp4'
+            video.write_bytes(VIDEO)
+            record_playback(cache,{'video.mp4':file_sha256(video)})
+        marker=cache/'.motion-playback.json'
+        data=json.loads(marker.read_text())
+        data['created']=time.time()-RETENTION_SECONDS-60
+        marker.write_text(json.dumps(data))
+        for confirmation in ('cancel','CLEAN'):
+            answers=iter(['7','4',str(scratch),confirmation])
+            self.assertEqual(interactive_menu(self.root,lambda _:next(answers)),0)
+            self.assertEqual(cache.exists(),confirmation!='CLEAN')
+        self.assertEqual(self.source.read_bytes(),b'original')
+        self.assertFalse(self.state.exists())

@@ -300,6 +300,8 @@ def prepare_motion_exports(source: Path, destination: Path | None, state_root: P
                 _extract(path, staged)
             except (ValueError, subprocess.TimeoutExpired) as error:
                 staged.unlink(missing_ok=True)
+                if path.is_symlink() or file_sha256(path) != original_digest:
+                    raise ValueError(f'Motion Photo changed during extraction: {path}') from error
                 problem(path, ValueError(f'Cannot extract video: {error}'))
                 continue
             if path.is_symlink() or file_sha256(path) != original_digest:
