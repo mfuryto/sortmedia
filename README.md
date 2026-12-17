@@ -30,7 +30,7 @@ are never overwritten.
 
 ```bash
 # Download the .deb from the latest GitHub release, then:
-sudo apt install ./sortmedia_0.4.0-1_all.deb
+sudo apt install ./sortmedia_1.0.0-1_all.deb
 cd /path/to/your/photos
 sortmedia
 ```
@@ -603,14 +603,14 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 MIT
 
-## Release preparation
+## Version 1.0.0
 
-The repository prepares version 1.0.0. It has not been published; the latest
-published release remains 0.4.0. See [prepared release notes](CHANGELOG.md) and
-[verification evidence and limits](docs/RELEASE_READINESS.md). Build artifacts
-from CI are validation candidates and do not constitute a release.
+Download the [1.0.0 release](https://github.com/mfuryto/sortmedia/releases/tag/v1.0.0)
+for the DEB package and `SHA256SUMS`. See [release notes](CHANGELOG.md) and
+[verification evidence and limits](docs/RELEASE_READINESS.md). CI build artifacts
+are validation outputs; published release assets are provided at the release link.
 
-## Verification before 1.0
+## Release verification
 
 See [release readiness and recovery guidance](docs/RELEASE_READINESS.md) for
 the verification matrix, reproducible large-library and isolated full-disk
