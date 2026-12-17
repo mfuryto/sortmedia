@@ -389,7 +389,37 @@ playback in every vendor gallery, HEIC device variants and all firmware versions
 are not certified. This source feature is newer than the published v1.0.0 DEB;
 no new package release accompanies it.
 
-Optional video export operates on one photo at a time and never alters the original:
+Start `sortmedia` without arguments for the interactive menu and choose
+**7) Manage Motion Photo videos**. Choose an action:
+
+- **Show export plan:** validate video extraction and list the proposed outputs;
+  this does not play video or save exports.
+- **Export videos:** review the plan, then type `EXPORT` to save separate MP4s.
+- **Open videos in the default video player:** review the selection, then type
+  `OPEN` to launch the desktop player through `xdg-open`.
+
+Enter a photo or folder path (relative paths use the menu's working directory).
+Folders offer recursion and folder exclusions, using the selected folder's local
+configuration defaults. Internal `.sortmedia` directories and symbolic links
+are skipped. Ordinary photos are ignored in folder mode; recognized Motion Photos
+with missing or invalid video stop the whole plan before exports start. Folder
+exports preserve relative subdirectories. All destination names are checked
+before writing; collisions between selected photos or existing outputs abort.
+The export folder must already exist. A failed batch attempts to undo its own
+outputs, and every saved batch has one undo run in the menu's working directory.
+Empty directories may remain after cancellation of a failed batch or undo.
+Original photos are always kept. Temporary extraction needs enough space for
+all selected videos, including when showing only the plan.
+
+Opening videos requires a graphical desktop, `xdg-open` and an associated video
+player. Each selected video is opened separately. Private temporary copies remain
+in the system temporary directory after launch, because the player can continue
+reading them after `xdg-open` exits; they last until system cleanup or manual
+removal once playback is finished. These copies are not saved exports and have
+no undo entry. The menu prints their location. Player errors are reported; on a
+partial launch, temporary videos remain available to players already started.
+
+The command-line export below operates on one photo at a time and never alters the original:
 
 ```bash
 sortmedia --extract-motion-video /photos/PXL.MP.jpg --destination /exports

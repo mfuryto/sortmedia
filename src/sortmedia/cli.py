@@ -362,6 +362,71 @@ def update_config_interactive(
     return config_path
 
 
+def manage_motion_photos(current: Path, input_fn: Callable[[str], str]) -> int:
+    from .motion_export import prepare_motion_exports, apply_motion_exports, open_motion_exports
+    print("\nManage Motion Photo videos")
+    print("1) Show export plan (no video playback)")
+    print("2) Export videos (keep originals)")
+    print("3) Open videos in the default video player")
+    print("q) Cancel")
+    action = input_fn("Select an action: ").strip().lower()
+    if action in {"q", "quit", "exit"}:
+        return 0
+    if action not in {"1", "2", "3"}:
+        print("Invalid selection.", file=sys.stderr)
+        return 1
+    progress = None
+    try:
+        entered = Path(_prompt("Photo or folder", str(current), input_fn)).expanduser()
+        source = entered if entered.is_absolute() else current / entered
+        recursive = False
+        exclusions = ()
+        if source.is_dir() and not source.is_symlink():
+            recursive = _recursive_maintenance_prompt(input_fn)
+            exclusions = _maintenance_exclusions(source.resolve(), input_fn)
+        destination = None
+        if action != "3":
+            entered = Path(_prompt("Existing export folder", str(current), input_fn)).expanduser()
+            destination = entered if entered.is_absolute() else current / entered
+            destination = destination.resolve()
+        state_root = current / ".sortmedia"
+        progress = _MaintenanceProgress("Checking Motion Photos")
+        with prepare_motion_exports(source, destination, state_root, recursive=recursive,
+                                    exclude_folders=exclusions) as exports:
+            progress.finish()
+            progress = None
+            if not exports:
+                print("No metadata-confirmed Motion Photos found.")
+                return 0
+            print(f"\nExport plan: {len(exports)} video(s). Original photos are kept unchanged.")
+            for export in exports:
+                target = destination / export.relative if destination else f"temporary video: {export.relative}"
+                print(f"  {export.source} -> {target} ({format_size(export.staged.stat().st_size)})")
+            if action == "1":
+                print("Plan only. No exports saved and no player opened.")
+                return 0
+            if action == "2":
+                if input_fn("Type EXPORT to save these videos: ").strip() != "EXPORT":
+                    print("No exports saved.")
+                    return 0
+                run_id = apply_motion_exports(exports, destination, state_root)
+                print(f"Exported {len(exports)} video(s). Undo run: {run_id}")
+                print(f"Run sortmedia --undo from {current} to undo this export.")
+            else:
+                print("Each video opens in your desktop's default player. Temporary copies remain until system cleanup.")
+                if input_fn("Type OPEN to open these videos: ").strip() != "OPEN":
+                    print("No player opened.")
+                    return 0
+                cache = open_motion_exports(exports)
+                print(f"Opened {len(exports)} video(s). Temporary videos: {cache}")
+        return 0
+    except (OSError, RuntimeError, ValueError) as error:
+        if progress:
+            progress.finish()
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+
 def interactive_menu(
     directory: Path | None = None,
     input_fn: Callable[[str], str] = input,
@@ -381,6 +446,7 @@ def interactive_menu(
             print("2) Clean up existing Live Photo short videos")
         print("5) Permanently clean up .sortmedia/trash")
         print("6) Normalize filenames recursively in this library")
+        print("7) Manage Motion Photo videos")
         print("q) Quit")
         choice = input_fn("Select an option: ").strip().lower()
 
@@ -493,6 +559,8 @@ def interactive_menu(
                 return 1
             print(f"Permanently deleted {deleted} file(s), {format_size(deleted_size)}.")
             return 0
+        if choice == "7":
+            return manage_motion_photos(current, input_fn)
         if choice == "6":
             progress = None
             try:

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add menu option 7, Manage Motion Photo videos, with export plans, journaled
+  exports and desktop video playback for a photo or folder. Respect recursive
+  scope and folder exclusions, preserve subdirectories, preflight complete
+  batches, and keep originals unchanged. Player copies use private temporary
+  storage retained until system cleanup; saved exports support undo.
+
 - Recognize Pixel/Google and Samsung Motion Photo metadata conservatively,
   including legacy MicroVideo, container semantics and native Samsung markers.
 - Exclude recognized incoming, planned and destination images/groups from
