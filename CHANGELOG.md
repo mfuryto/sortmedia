@@ -1,16 +1,19 @@
 # Release notes
 
-## Unreleased
+## 1.3.0 — 2026-12-17
 
 - Add menu option 8 for paged local run history, per-operation details and
-  selected undo with a validated preview and exact run-ID confirmation. Preserve
-  active-run locks, hash/ownership checks and resumable recovery; journal changes
-  invalidate a pending confirmation. Show unavailable journals explicitly.
-- Record descriptive purpose and original-photo context for new video exports,
-  preserving the actual transfer source and existing journal/undo semantics.
-- Present Motion Photos alongside Live Photos in the README feature list and
-  remove the standalone version-specific promotion section.
-- Document the history menu under docs without changing the published version.
+  selected undo with a validated preview and exact run-ID confirmation.
+- Show active and unreadable runs explicitly. Preserve hash/ownership checks,
+  directory locks, legacy JSON support and resumable undo; history changes
+  invalidate a pending confirmation.
+- Label new video exports and display their original-photo context while
+  retaining the actual transfer source and existing recovery semantics.
+- Replace the long README with a concise introduction and quick start. Add
+  indexed, task-specific manuals under docs with settings tables and navigation.
+  Live Photos and Motion Photos appear together in the normal feature overview.
+- Publish a verified DEB, checksums and release notes. CI tests upgrade from
+  the published 1.2.0 package and includes all 298 tests plus device verification.
 
 ## 1.2.0 — 2026-12-17
 

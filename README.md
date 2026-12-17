@@ -38,12 +38,12 @@ Incoming/                    Archive/2026/08/22/
 ## Install and try it
 
 Download the DEB and `SHA256SUMS` from the
-[latest release: 1.2.0](https://github.com/mfuryto/sortmedia/releases/tag/v1.2.0).
+[latest release: 1.3.0](https://github.com/mfuryto/sortmedia/releases/tag/v1.3.0).
 For Debian, Ubuntu or Linux Mint:
 
 ```bash
 sha256sum --check SHA256SUMS
-sudo apt install ./sortmedia_1.2.0-1_all.deb
+sudo apt install ./sortmedia_1.3.0-1_all.deb
 cd /path/to/your/photos
 sortmedia
 ```
@@ -73,7 +73,7 @@ The **[manual index](docs/README.md)** is the starting point for detailed help.
 | [Media handling](docs/MEDIA_HANDLING.md) | Companion groups, duplicate policies and metadata errors |
 | [Library maintenance](docs/MAINTENANCE.md) | Live Photo cleanup, filename normalization and trash |
 | [Motion Photos](docs/MOTION_PHOTOS.md) | Pixel/Samsung support, export, playback and temporary storage |
-| [History and undo](docs/HISTORY.md) | Browse recorded runs and select undo in the menu (unreleased) |
+| [History and undo](docs/HISTORY.md) | Browse recorded runs and select undo in the menu |
 | [Safety and recovery](docs/SAFETY_AND_RECOVERY.md) | Preflight, verified transfers, history, undo and interruptions |
 | [Automation and integrations](docs/AUTOMATION.md) | Cron jobs and Plex exclusions |
 

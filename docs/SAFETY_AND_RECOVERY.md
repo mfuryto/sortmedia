@@ -108,7 +108,7 @@ sortmedia --undo
 sortmedia --undo RUN_ID
 ```
 
-Unreleased menu option **8) Run history and undo** adds paged run details, a
+Menu option **8) Run history and undo** (since 1.3.0) adds paged run details, a
 validated undo preview and confirmation of a specific run ID. See the
 [history manual](HISTORY.md) for the complete workflow. Existing CLI commands
 and recovery checks remain available.

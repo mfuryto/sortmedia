@@ -2,19 +2,26 @@
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
-Version 1.2.0 hardens Motion Photo export, adds per-file folder reports and
-explicit valid-only confirmations, and manages temporary storage with capacity
-checks and conservative playback cleanup. Original photos remain intact.
+Version 1.3.0 adds interactive local run history, per-operation details and
+selected undo with a validated preview and exact run-ID confirmation. The concise
+README links to task-specific manuals under docs. Existing media protection,
+Motion Photo export and temporary-storage features remain available.
 The final main commit must pass CI before tagging and publication. CI upgrades
-the published 1.1.0 DEB to the candidate version; historical releases remain
+the published 1.2.0 DEB to the candidate version; historical releases remain
 available. CI artifacts remain distinct from published release assets.
 
-The suite contains 275 tests, including generated JPEG+MP4 Google container,
+The suite contains 298 tests, including generated JPEG+MP4 Google container,
 legacy Pixel MicroVideo and native Samsung SEF fixtures. They verify exact
 video export bytes, single-file and batch undo, preview/apply parity, metadata
 protection and MP names. Menu/storage tests cover plans, explicit valid-only
 selection, metadata failures, collisions, source changes, rollback, capacity,
 custom scratch folders and confirmed cleanup of unchanged old playback copies.
+
+History-menu tests cover older-run selection, cancellation, pagination and
+return navigation, active/corrupt/ambiguous histories, legacy JSON, failed and
+partially undone runs, normalization, trash and export context. Journal changes
+invalidate a confirmation; file/hash/ownership and directory-lock checks remain
+active during preview and undo. No journal schema migration is required.
 
 A separate [real-device verifier](MOTION_DEVICE_VERIFICATION.md) checks pinned
 public Pixel 9 Pro XL HDR and Samsung Galaxy A34 5G files for detection, exact
@@ -242,8 +249,8 @@ SQLite recovery may write to history when opening a hot rollback journal.
 Large jobs still incur per-operation synchronization and validation costs.
 Benchmark disposable data on intended storage before advertising a scale.
 
-The 1.2.0 version fields and [release notes](../CHANGELOG.md) are
-updated together. CI installs the actually published 1.1.0 DEB and upgrades to
+The 1.3.0 version fields and [release notes](../CHANGELOG.md) are
+updated together. CI installs the actually published 1.2.0 DEB and upgrades to
 the candidate package, checking both reported versions. Supported package and
 prefix installs include these notes and the readiness guide.
 

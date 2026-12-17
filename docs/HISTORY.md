@@ -1,10 +1,10 @@
-# Run history and selected undo (unreleased)
+# Run history and selected undo
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
 Choose **8) Run history and undo** in the interactive menu to inspect local
-runs and select the one you want to reverse. This source feature is newer than
-the published 1.2.0 package.
+runs and select the one you want to reverse. The history menu is available
+since version 1.3.0.
 
 ## Find the right history
 
