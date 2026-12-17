@@ -1,0 +1,74 @@
+{
+  "status": "passed",
+  "source_version": "1.0.0",
+  "metadata": "simulated",
+  "preview_files": 3000,
+  "files_per_apply": 3000,
+  "operations": [
+    "copy",
+    "move",
+    "undo"
+  ],
+  "filesystem": {
+    "total": 980666998784,
+    "used": 194685411328,
+    "free": 744993550336
+  },
+  "peak_rss_kib": 119508,
+  "timings": {
+    "create_library_seconds": 0.105,
+    "large_preview_seconds": 11.937,
+    "copy_seconds": 36.317,
+    "copy_undo_seconds": 25.803,
+    "move_seconds": 33.013,
+    "move_undo_seconds": 22.785
+  },
+  "journal": {
+    "copy_seconds": {
+      "calls": 9002,
+      "completed": 9002,
+      "seconds": 19.093,
+      "cumulative_bytes": 4530336,
+      "peak_snapshot_bytes": 563,
+      "backend": "sqlite-v3",
+      "peak_file_bytes": 1769472,
+      "wall_fraction": 0.5257
+    },
+    "copy_undo_seconds": {
+      "calls": 9001,
+      "completed": 9001,
+      "seconds": 19.627,
+      "cumulative_bytes": 6471265,
+      "peak_snapshot_bytes": 818,
+      "backend": "sqlite-v3",
+      "peak_file_bytes": 5275648,
+      "wall_fraction": 0.7606
+    },
+    "move_seconds": {
+      "calls": 9002,
+      "completed": 9002,
+      "seconds": 18.628,
+      "cumulative_bytes": 4472336,
+      "peak_snapshot_bytes": 556,
+      "backend": "sqlite-v3",
+      "peak_file_bytes": 1769472,
+      "wall_fraction": 0.5643
+    },
+    "move_undo_seconds": {
+      "calls": 9001,
+      "completed": 9001,
+      "seconds": 18.887,
+      "cumulative_bytes": 5514265,
+      "peak_snapshot_bytes": 666,
+      "backend": "sqlite-v3",
+      "peak_file_bytes": 3514368,
+      "wall_fraction": 0.8289
+    }
+  },
+  "journal_implementation_sha256": {
+    "history.py": "a23e79a54b09cbb3bf8743ec392cad58298e8d6e95f78dea154f1b3a53829e41",
+    "journal_store.py": "6e3a23b14d4c899cc2be5589f5d7b02fd455d841a60dc2f29abea70a7888a184"
+  },
+  "sqlite_version": "3.46.1",
+  "journal_metric_scope": "Durable save wall time; logical JSON payload bytes submitted per transaction (changed rows for SQLite, full snapshot for legacy JSON), excluding SQLite page/rollback-journal amplification; not physical device writes"
+}

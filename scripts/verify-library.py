@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import resource
+import sqlite3
 import shutil
 import struct
 import sys
@@ -62,6 +63,10 @@ def main():
         parser.error('require 1 <= apply-groups <= groups')
     if args.metadata == 'exiftool' and not shutil.which('exiftool'):
         parser.error('ExifTool is unavailable; use --metadata simulated to isolate filesystem/planning verification')
+    implementation = {
+        name: hashlib.sha256((Path(history.__file__).parent/name).read_bytes()).hexdigest()
+        for name in ('history.py','journal_store.py')
+    }
     measurements = {}
     journal_measurements = {}
     phase = None
@@ -72,7 +77,10 @@ def main():
         start = time.monotonic()
         try:
             result = save_json(path, data)
-            size = path.stat().st_size
+            file_size = path.stat().st_size
+            size = getattr(data, "last_payload_bytes", file_size)
+            stats["backend"] = "sqlite-v3" if hasattr(data, "last_payload_bytes") else "atomic-json"
+            stats["peak_file_bytes"] = max(stats.get("peak_file_bytes", 0), file_size)
             stats['completed'] += 1
             stats['cumulative_bytes'] += size
             stats['peak_snapshot_bytes'] = max(stats['peak_snapshot_bytes'], size)
@@ -124,7 +132,8 @@ def main():
                       preview_files=len(original),files_per_apply=len(sample),operations=['copy','move','undo'],
                       filesystem=shutil.disk_usage(root)._asdict(),peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                       timings=measurements, journal=journal_measurements,
-                      journal_metric_scope='Atomic JSON snapshot serialization/write/fsync/replace and directory fsync; cumulative logical bytes, not physical device writes')
+                      journal_implementation_sha256=implementation, sqlite_version=sqlite3.sqlite_version,
+                      journal_metric_scope='Durable save wall time; logical JSON payload bytes submitted per transaction (changed rows for SQLite, full snapshot for legacy JSON), excluding SQLite page/rollback-journal amplification; not physical device writes')
         for name, stats in journal_measurements.items():
             stats['seconds'] = round(stats['seconds'], 3)
             stats['wall_fraction'] = round(stats['seconds'] / max(measurements[name], 0.001), 4)

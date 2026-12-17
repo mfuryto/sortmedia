@@ -48,10 +48,16 @@ before upgrading; do not permanently purge recoverable trash during recovery.
 Linux with Python 3.10+ and ExifTool is supported; Pillow enables perceptual
 matching. Filesystems must support the required atomic no-replace operations.
 NAS semantics, cross-host locks, bind-mount aliases, power-loss guarantees and
-unlimited large-job scalability are not certified. Journal saves dominated 72–94% of the measured 3,000-file job phases and
-accumulated 9–23 GB of logical snapshot writes per phase. This known scaling
-limit is documented rather than hidden by weakening durability; do not assume
-performance scales linearly to much larger imports.
+unlimited large-job scalability are not certified. New schema 3 journals use
+incremental SQLite transactions instead of repeatedly rewriting full JSON
+snapshots. Every existing safety boundary remains separately committed with
+EXTRA synchronization and an explicit directory flush. Schema 1/2 JSON history
+remains undoable without conversion; older Sortmedia cannot recover schema 3.
+A 3,000-file local comparison improved overall copy/move/undo times by
+1.55–4.00x while preserving 9,002/9,001 save boundaries. Logical JSON payload
+is now about 4.5–6.5 MB per phase instead of 9–23 GB of complete snapshots;
+SQLite page/journal amplification is additional. Small-job copy/move overhead
+and the full measurement scope are documented in the readiness guide.
 
 ## 0.4.0 — published
 

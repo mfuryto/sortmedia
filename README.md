@@ -452,7 +452,7 @@ do not make an entire job a single atomic transaction.
 The internal `.sortmedia/` state directory contains plans and run history. It
 is always excluded from recursive media scans.
 
-Every completed `copy` or `move` run is recorded as structured JSON under
+Every `copy` or `move` run is recorded in durable run history under
 `.sortmedia/history/`. View and undo runs from the job directory:
 
 ```bash
@@ -461,8 +461,16 @@ sortmedia --undo
 sortmedia --undo RUN_ID
 ```
 
-New run journals use schema version 2. Each operation is recorded and flushed
-before execution, with the publication file identity saved before rename.
+New journals use schema version 3 in one `<RUN_ID>.sqlite3` database per run.
+Only changed entries are saved, with an independent durable transaction at
+every safety boundary. SQLite uses DELETE rollback journaling and checked
+EXTRA synchronization, followed by an explicit directory flush. Each operation
+is committed before execution, with publication identity committed before rename.
+Legacy schema 1/2 JSON journals remain readable and undoable without conversion.
+Keep any SQLite `-journal` sidecar with its database after an interruption;
+SQLite may need it to recover the last committed state. Back up the entire
+`.sortmedia` directory, and do not downgrade to an old Sortmedia version while
+recovery of schema 3 history is needed.
 Successful operations are marked individually. Normalization records both
 moves through its temporary filename, so interrupted staging can be recovered.
 Journal files and file/directory changes are flushed with `fsync`; actual
@@ -477,8 +485,9 @@ ownership are left untouched. Copies selected for deletion are first moved to
 a private, journaled `.sortmedia-undo-*` name and checked again before deletion.
 A failed publication does not authorize deletion
 of a foreign destination, even if it has identical contents. Completed journals
-from earlier versions remain supported; those older journals have no recorded
-file identities or pre-operation intents.
+from earlier versions remain supported; schema 1 journals do not have recorded
+file identities or pre-operation intents. Corrupt transactional history stops
+automatic selection; an explicitly selected valid run can still be undone.
 
 Undo counts are file operations, not necessarily unique media files. A normal
 filename normalization uses two recorded moves per renamed file. Recovery is

@@ -13,6 +13,7 @@ import uuid
 
 from .fileops import IntegrityError, move_no_replace, sync_directory
 from .locking import lock_directories
+from .journal_store import RunState, read as read_sqlite, save as save_sqlite
 
 
 def file_sha256(path: Path) -> str:
@@ -33,6 +34,9 @@ def _identity(path: Path) -> list[int]:
 
 
 def _save_json(path: Path, data: dict) -> None:
+    if isinstance(data, RunState):
+        save_sqlite(path, data)
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, name = tempfile.mkstemp(prefix=f".{path.stem}-", suffix=".tmp", dir=path.parent)
     temporary = Path(name)
@@ -71,19 +75,36 @@ class RunJournal:
         sync_directory(self.history_dir.parent)
         sync_directory(self.history_dir.parent.parent)
         self.run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
-        self.path = self.history_dir / f"{self.run_id}.json"
+        self.path = self.history_dir / f"{self.run_id}.sqlite3"
         self._lock_stream = _lock(self.path)
-        if self.path.exists() or self.path.is_symlink():
+        if self.path.exists() or self.path.is_symlink() or self.path.with_suffix(".json").exists() or self.path.with_suffix(".json").is_symlink():
             self.close()
             raise FileExistsError(f"Run history already exists: {self.path}")
-        self.data = {
-            "schema_version": 2, "run_id": self.run_id, "started_at": _now(),
+        self.data = RunState({
+            "schema_version": 3, "run_id": self.run_id, "started_at": _now(),
             "operation": operation, "status": "running", "entries": [],
-        }
+        })
+        created_identity = None
         try:
+            descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            try:
+                info = os.fstat(descriptor)
+                created_identity = (info.st_dev, info.st_ino)
+            finally:
+                os.close(descriptor)
             self._save()
         except BaseException:
-            self.close()
+            # Initialization cannot have changed media. Remove only our own
+            # incomplete DB, while retaining the run lock during cleanup.
+            self.data.close()
+            try:
+                info = self.path.lstat()
+                if created_identity == (info.st_dev, info.st_ino):
+                    self.path.unlink()
+            except FileNotFoundError:
+                pass
+            finally:
+                self.close()
             raise
 
     def _save(self) -> None:
@@ -96,7 +117,7 @@ class RunJournal:
             "destination": str(destination.absolute()), "sha256": digest,
             "source_identity": _identity(source), "state": "pending",
         }
-        self.data["entries"].append(entry)
+        entry = self.data.append_entry(entry)
         self._save()
 
         def publishing(path: Path) -> None:
@@ -116,7 +137,7 @@ class RunJournal:
 
     def add(self, operation: str, source: Path, destination: Path, digest: str) -> None:
         """Compatibility helper for already-completed operations."""
-        self.data["entries"].append({
+        self.data.append_entry({
             "operation": operation, "source": str(source.absolute()),
             "destination": str(destination.absolute()), "sha256": digest,
             "state": "applied", "destination_identity": _identity(destination),
@@ -135,6 +156,8 @@ class RunJournal:
             self.close()
 
     def close(self) -> None:
+        if isinstance(getattr(self, "data", None), RunState):
+            self.data.close()
         if self._lock_stream is not None:
             self._lock_stream.close()
             self._lock_stream = None
@@ -146,9 +169,9 @@ class RunJournal:
 
 def list_runs(state_root: Path) -> list[dict]:
     runs = []
-    for path in sorted((state_root / "history").glob("*.json"), reverse=True):
+    for path in sorted([*(state_root / "history").glob("*.json"), *(state_root / "history").glob("*.sqlite3")], reverse=True):
         try:
-            run = json.loads(path.read_text(encoding="utf-8"))
+            run = read_sqlite(path) if path.suffix == ".sqlite3" else json.loads(path.read_text(encoding="utf-8"))
             if isinstance(run, dict):
                 runs.append(run)
         except (OSError, json.JSONDecodeError):
@@ -306,37 +329,48 @@ def _reverse_entries(run: dict, path: Path, indices: list[int]) -> int:
 
 
 def undo_run(state_root: Path, run_id: str = "latest") -> tuple[str, int]:
-    runs = list_runs(state_root)
     if run_id == "latest":
+        runs = list_runs(state_root)
         run = next((item for item in runs if not item.get("undone_at")), None)
+        if run is None:
+            raise ValueError(f"No run found: {run_id}")
+        identifier = str(run["run_id"])
     else:
-        run = next((item for item in runs if item.get("run_id") == run_id), None)
-    if run is None:
-        raise ValueError(f"No run found: {run_id}")
-    identifier = str(run["run_id"])
-    if Path(identifier).name != identifier:
+        # A corrupt unrelated DB must not prevent explicitly selected recovery.
+        identifier = run_id
+    if Path(identifier).name != identifier or identifier in {"", ".", ".."}:
         raise ValueError("Invalid run identifier")
-    path = state_root / "history" / f"{identifier}.json"
+    path = state_root / "history" / f"{identifier}.sqlite3"
+    if not path.exists():
+        path = path.with_suffix(".json")
+    if not path.exists():
+        raise ValueError(f"No run found: {run_id}")
     with _lock(path):
-        run = json.loads(path.read_text(encoding="utf-8"))
+        run = read_sqlite(path) if path.suffix == ".sqlite3" else json.loads(path.read_text(encoding="utf-8"))
+        if run.get("run_id") != identifier:
+            raise ValueError("Run history identifier mismatch")
         if run.get("undone_at"):
             raise ValueError(f"Run has already been undone: {identifier}")
-        if run.get("schema_version", 1) not in {1, 2} or not isinstance(run.get("entries"), list):
+        if run.get("schema_version", 1) not in {1, 2, 3} or not isinstance(run.get("entries"), list):
             raise ValueError("Unsupported or invalid history file")
-        directories = {
-            Path(entry[key]).parent
-            for entry in run["entries"]
-            for key in ("source", "destination", "publication_path", "undo_removal_path")
-            if entry.get(key)
-        }
-        with lock_directories(directories):
-            try:
-                count = _reverse_entries(run, path, list(range(len(run["entries"]))))
-            except BaseException:
-                run["undo_status"] = "failed"
+        try:
+            directories = {
+                Path(entry[key]).parent
+                for entry in run["entries"]
+                for key in ("source", "destination", "publication_path", "undo_removal_path")
+                if entry.get(key)
+            }
+            with lock_directories(directories):
+                try:
+                    count = _reverse_entries(run, path, list(range(len(run["entries"]))))
+                except BaseException:
+                    run["undo_status"] = "failed"
+                    _save_json(path, run)
+                    raise
+                run["undone_at"] = _now()
+                run["undo_status"] = "complete"
                 _save_json(path, run)
-                raise
-            run["undone_at"] = _now()
-            run["undo_status"] = "complete"
-            _save_json(path, run)
-            return identifier, count
+                return identifier, count
+        finally:
+            if isinstance(run, RunState):
+                run.close()
