@@ -80,6 +80,15 @@ class MotionPhotoIntegrationTests(unittest.TestCase):
                 self.assertTrue(evidence,metadata[image])
                 expected='EmbeddedVideoType' if kind=='samsung' else 'MicroVideo' if kind=='legacy' else 'MotionPhoto'
                 self.assertIn(expected,evidence)
+            from sortmedia.motion_export import export_motion_video
+            export_dir=root/'exports'
+            export_dir.mkdir()
+            first=next(iter(originals))
+            expected_video=(root/'red.mp4').read_bytes()
+            exported=export_motion_video(first,export_dir,root/'.export-history',apply=True)
+            self.assertEqual(exported.read_bytes(),expected_video)
+            self.assertEqual(first.read_bytes(),originals[first])
+            self.assertEqual(undo_run(root/'.export-history')[1],1)
             config=JobConfig(source,destination,layout='.',filename='renamed',perceptual_duplicates=True)
             preview,applied=Destinations(),Destinations()
             self.assertEqual(run_job(config,root/'.sortmedia',preview),(2,0))

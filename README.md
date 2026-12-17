@@ -380,14 +380,39 @@ before changes. Normalization retains its collision-abort policy. Existing incor
 archive files are not renamed merely because an incoming exact duplicate is
 skipped; use filename normalization to update such names.
 
-The whole file is copied/moved byte-for-byte and remains undoable. No embedded
-video is extracted, removed, repaired or transcoded; the Apple Live Photo
+The whole file is copied/moved byte-for-byte and remains undoable. Sorting does not extract,
+remove, repair or transcode embedded video; the Apple Live Photo
 leave/trash settings do not edit an embedded Android video. AVIF is not added
 to the supported extension list by this change. Generated JPEG/MP4 fixtures test
 Google container, legacy Pixel and native Samsung SEF metadata with ExifTool;
 playback in every vendor gallery, HEIC device variants and all firmware versions
 are not certified. This source feature is newer than the published v1.0.0 DEB;
 no new package release accompanies it.
+
+Optional video export operates on one photo at a time and never alters the original:
+
+```bash
+sortmedia --extract-motion-video /photos/PXL.MP.jpg --destination /exports
+sortmedia --extract-motion-video /photos/PXL.MP.jpg --destination /exports --copy
+sortmedia --history
+sortmedia --undo
+```
+
+The first command previews; `--copy` publishes a separate `PXL.MP.mp4`.
+The export directory must already exist. Existing names (including symbolic
+links) cause an error rather than being replaced. Export uses ExifTool's dedicated
+`MotionPhotoVideo` / `EmbeddedVideoFile` binary fields, with a bounded JPEG XMP
+length fallback for Pixel MicroVideo and simple two-item Google containers.
+The fallback requires an exact JPEG/video boundary and rejects padding or
+ambiguous layouts. Every export checks complete MP4 box framing. Missing video, stale metadata, unsupported layouts, extraction
+warnings and malformed output fail explicitly. This is a container check,
+not a guarantee of codec playability. No transcoding or FFmpeg runtime dependency
+is introduced. Preview validates extraction in temporary storage without changing
+the library or history. Allow temporary space for the embedded video.
+Applied exports use verified publication and undo history in the current working
+directory's `.sortmedia`. Run `--undo` from that same directory; it removes only
+the unchanged exported file, preserving the original. Export is separate from
+sorting and is not a TOML job option. Device variants outside these supported layouts are rejected.
 
 Format references: [Android Motion Photo format](https://developer.android.com/media/platform/motion-photo-format),
 [ExifTool Google tags](https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/Google.pm),
