@@ -1,0 +1,74 @@
+{
+  "status": "passed",
+  "source_version": "1.0.0",
+  "metadata": "simulated",
+  "preview_files": 450,
+  "files_per_apply": 450,
+  "operations": [
+    "copy",
+    "move",
+    "undo"
+  ],
+  "filesystem": {
+    "total": 980666998784,
+    "used": 194654384128,
+    "free": 745024577536
+  },
+  "peak_rss_kib": 45268,
+  "timings": {
+    "create_library_seconds": 0.016,
+    "large_preview_seconds": 1.485,
+    "copy_seconds": 5.087,
+    "copy_undo_seconds": 3.675,
+    "move_seconds": 4.753,
+    "move_undo_seconds": 3.254
+  },
+  "journal": {
+    "copy_seconds": {
+      "calls": 1352,
+      "completed": 1352,
+      "seconds": 2.795,
+      "cumulative_bytes": 679836,
+      "peak_snapshot_bytes": 563,
+      "backend": "sqlite-v3",
+      "peak_file_bytes": 278528,
+      "wall_fraction": 0.5494
+    },
+    "copy_undo_seconds": {
+      "calls": 1351,
+      "completed": 1351,
+      "seconds": 2.896,
+      "cumulative_bytes": 970915,
+      "peak_snapshot_bytes": 818,
+      "backend": "sqlite-v3",
+      "peak_file_bytes": 794624,
+      "wall_fraction": 0.788
+    },
+    "move_seconds": {
+      "calls": 1352,
+      "completed": 1352,
+      "seconds": 2.87,
+      "cumulative_bytes": 671136,
+      "peak_snapshot_bytes": 556,
+      "backend": "sqlite-v3",
+      "peak_file_bytes": 278528,
+      "wall_fraction": 0.6038
+    },
+    "move_undo_seconds": {
+      "calls": 1351,
+      "completed": 1351,
+      "seconds": 2.785,
+      "cumulative_bytes": 827365,
+      "peak_snapshot_bytes": 666,
+      "backend": "sqlite-v3",
+      "peak_file_bytes": 528384,
+      "wall_fraction": 0.8559
+    }
+  },
+  "journal_implementation_sha256": {
+    "history.py": "a23e79a54b09cbb3bf8743ec392cad58298e8d6e95f78dea154f1b3a53829e41",
+    "journal_store.py": "6e3a23b14d4c899cc2be5589f5d7b02fd455d841a60dc2f29abea70a7888a184"
+  },
+  "sqlite_version": "3.46.1",
+  "journal_metric_scope": "Durable save wall time; logical JSON payload bytes submitted per transaction (changed rows for SQLite, full snapshot for legacy JSON), excluding SQLite page/rollback-journal amplification; not physical device writes"
+}

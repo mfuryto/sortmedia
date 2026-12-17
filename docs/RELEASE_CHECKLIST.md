@@ -10,7 +10,7 @@ is prepared as 1.0.0 while the published release remains 0.4.0.
    genuinely-full-filesystem report must pass. Do not count skipped system
    checks as evidence.
 3. Review the larger local 3,000-file write profile and documented journal cost.
-   Accept the supported scope and avoid promising unlimited library throughput,
+   Review the SQLite comparison and preserved commit boundaries. Accept the supported scope and avoid promising unlimited library throughput,
    NAS semantics or power-loss guarantees that were not verified.
 4. Confirm the published 0.4.0 DEB installed and upgraded to 1.0.0 in Debian CI,
    installed `sortmedia --version` reports the candidate version, all package

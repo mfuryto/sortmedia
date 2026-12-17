@@ -325,8 +325,13 @@ If normalization rollback finds an occupied original path, its recovery file
 is retained under a .sortmedia-rename-* name. This does not provide whole-job atomicity.
 
 .SH INTERRUPTED RUNS AND UNDO
-New journals record intent and publication identity before file operations,
-with per-operation completion and undo progress. Failed and interrupted runs
+New journals use schema 3 SQLite databases, storing only changed entries in
+separately committed transactions with DELETE rollback journaling, checked
+EXTRA synchronization and explicit directory flushes. Intent and publication
+identity are committed before file operations, with per-operation completion
+and undo progress. Legacy schema 1/2 JSON history remains readable and undoable.
+Keep a SQLite -journal sidecar with its database after interruption; back up
+the entire .sortmedia directory. Older Sortmedia versions cannot recover schema 3. Failed and interrupted runs
 can be reversed with --undo RUN_ID, including staged normalization filenames.
 Undo validates the reverse plan before changes and can be repeated after a
 partial failure. Active runs and concurrent undo are rejected by a per-run lock.

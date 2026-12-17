@@ -74,20 +74,30 @@ the privileged isolated check. No private photos or external drives are used.
 
 ## Durable journal profiling
 
-The verification tool reports `journal` metrics separately for copy, move and
-each undo phase. `calls`/`completed` count durable snapshots; `seconds` measures
-the actual atomic JSON save including serialization, writing, file fsync,
-replacement and parent-directory fsync. `cumulative_bytes` sums successfully
-saved snapshot lengths, and `peak_snapshot_bytes` records the largest one.
-`wall_fraction` is journal-save time divided by total phase wall time. These
-are logical bytes submitted by the application, not physical SSD write counts.
-Metadata reading, hashing, media transfers and JSON loading are outside the
-journal-save timer but inside the overall phase time.
+New runs use schema 3 SQLite history. Every intent, publication identity,
+completion and undo checkpoint remains a separate committed transaction.
+`journal_mode=DELETE` and `synchronous=EXTRA` are checked on each writer
+connection; the parent directory is also explicitly flushed before returning.
+See [SQLite's synchronization documentation](https://www.sqlite.org/pragma.html#pragma_synchronous).
+No media operation is allowed to proceed after a failed journal save.
 
+The verification tool reports `journal` metrics separately for copy, move and
+each undo phase. `calls`/`completed` count acknowledged save boundaries, not
+batched media operations. `seconds` measures the entire durable save, including
+serialization and synchronization. `cumulative_bytes` counts logical JSON
+payload submitted: changed rows for SQLite, whole snapshots for legacy JSON.
+It excludes SQLite page and rollback-journal write amplification and is not a
+physical device-write measurement. The retained `peak_snapshot_bytes` field is
+the maximum logical payload per save; `peak_file_bytes` records main database
+size. `wall_fraction` divides save time by total phase time. Metadata reading,
+loading history, media hashes/transfers and undo planning are outside the save
+timer but inside the phase timer.
+
+The following table is the **pre-change JSON baseline**, retained for comparison.
 A [recorded 3,000-file write profile](verification/journal-3000.json) passed
 copy, move and both undo checks on ext4 with simulated metadata. It was measured
-before the version bump; the journal implementation is unchanged and its source
-hash is recorded. Peak RSS was 103,796 KiB. Files are generated tiny fixtures,
+before the version bump; its historical JSON implementation source hash is
+recorded. It is not the current SQLite implementation. Peak RSS was 103,796 KiB. Files are generated tiny fixtures,
 so the results primarily expose bookkeeping rather than media throughput.
 
 | Phase | Wall seconds | Journal-save seconds | Journal share | Cumulative JSON GB |
@@ -107,12 +117,49 @@ scaling cost clearer than a single wall-time comparison.
 
 Each transfer made 9,002 snapshots; each undo made 9,001. Peak individual
 snapshots were about 2–3 MB, but rewriting them accumulated many GB of logical
-writes. This is a known quadratic-cost design: snapshot count and snapshot
-length both grow with file count. No throughput promise for very large write
-jobs is made. Increasing file size also introduces transfer/hash time, which
-these tiny-file measurements do not model. Journal optimization is separate
-work requiring the same crash-recovery guarantees; no durability checks were
-removed for this candidate.
+writes. That legacy design has quadratic snapshot costs: count and length
+both grow with file count. Schema 3 removes that whole-snapshot rewrite cost.
+Synchronization, hashing and undo validation still cost time; no unlimited
+throughput guarantee follows from a small-file benchmark.
+
+### Incremental SQLite results
+
+The [new 3,000-file run](verification/journal-sqlite-3000.json) and
+[450-file comparison](verification/journal-sqlite-450.json) passed copy, move
+and both undo checks. Both reports record the exact source hashes of
+`history.py` and `journal_store.py`, the linked SQLite version and metric scope.
+No verification, commit boundary or synchronization was disabled.
+
+| Phase | JSON baseline seconds | SQLite seconds | SQLite save seconds | SQLite logical JSON MB |
+| --- | ---: | ---: | ---: | ---: |
+| Copy | 60.954 | 36.317 | 19.093 | 4.530 |
+| Undo copy | 103.128 | 25.803 | 19.627 | 6.471 |
+| Move | 51.258 | 33.013 | 18.628 | 4.472 |
+| Undo move | 67.809 | 22.785 | 18.887 | 5.514 |
+
+The observed overall speedup is 1.55–4.00x for 3,000 files. Save counts remain
+9,002 per transfer and 9,001 per undo. Logical JSON payload falls from 9–23 GB
+of repeated snapshots to about 4.5–6.5 MB of changed rows. SQLite page and
+rollback-journal writes are additional and are not measured by these payload
+counts; this is not a claim of physical device-write reduction by that ratio.
+
+Increasing file count from 450 to 3,000 (6.67x) now increases payload by about
+6.66x instead of the legacy 44.3x. Small jobs have SQLite/commit overhead: the
+450-file run took 5.087 s to copy, 3.675 s to undo copy, 4.753 s to move and
+3.254 s to undo move. Copy/move were slightly slower than their JSON baseline;
+undo was faster. Peak RSS for the larger run was 119,508 KiB and the largest
+observed main database was 5,275,648 bytes. These costs and the remaining
+per-operation synchronization/undo-validation work must not be hidden by an
+unlimited scalability claim. Timings were measured on the same host/filesystem
+at different times and vary with load; commit counts and logical byte volumes
+show the design change more directly than timings alone.
+
+New tests cover separately committed intent/identity before publication,
+changed-row-only updates, SQLite capacity exhaustion, failed directory sync,
+initialization cleanup, a killed uncommitted transaction with a hot rollback
+journal, short concurrent history readers, legacy history, and corrupt-history
+selection. Existing process-signal, no-overwrite, integrity, normalization,
+trash and resumable-undo tests remain in the full suite.
 
 To reproduce a larger write profile with disposable fixtures:
 
@@ -155,10 +202,16 @@ are not certified by this evidence. No automatic guarantee is made for NAS,
 FAT/exFAT, bind-mount aliases or multiple hosts. Unsupported atomic no-replace
 operations must fail rather than overwrite a file.
 
-The journal currently rewrites its JSON state as entries change. Large write
-jobs may spend substantial time updating history; the sample timings do not
-certify unlimited write scalability. Benchmark a representative disposable
-copy on the intended storage before selecting an advertised scale for 1.0.
+New SQLite history persists only changed rows. Legacy schema 1/2 JSON runs
+continue using atomic snapshots when undone, without automatic conversion.
+Back up the entire history directory, including any SQLite rollback sidecars;
+a crashed writer may require them to recover the last committed state. Do not
+downgrade to a release that cannot read schema 3 while recovery is pending.
+Corrupt transactional history stops automatic selection. An explicitly selected
+valid run can still be recovered even when an unrelated database is corrupt.
+SQLite recovery may write to history when opening a hot rollback journal.
+Large jobs still incur per-operation synchronization and validation costs.
+Benchmark disposable data on intended storage before advertising a scale.
 
 The 1.0.0 version fields and [prepared release notes](../CHANGELOG.md) are
 updated together. CI installs the actually published 0.4.0 DEB and upgrades to

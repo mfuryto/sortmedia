@@ -26,6 +26,8 @@ class VerificationReportTests(unittest.TestCase):
             self.assertEqual(data['files_per_apply'],6)
             self.assertEqual(set(data['journal']),{'copy_seconds','move_seconds','copy_undo_seconds','move_undo_seconds'})
             for phase in data['journal'].values():
+                self.assertEqual(phase['backend'],'sqlite-v3')
+                self.assertLess(phase['peak_snapshot_bytes'],phase['peak_file_bytes'])
                 self.assertGreater(phase['calls'],0)
                 self.assertEqual(phase['calls'],phase['completed'])
                 self.assertGreater(phase['peak_snapshot_bytes'],0)
