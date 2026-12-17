@@ -74,3 +74,24 @@ class MotionExportTests(unittest.TestCase):
             with self.assertRaises(ValueError): validate_mp4(path)
         path.write_bytes(VIDEO)
         validate_mp4(path)
+
+    def test_offset_export_and_malformed_boundaries(self):
+        from sortmedia.motion_export import _extract_offset
+        from test_motion_photo_integration import xmp
+        packet=b'http://ns.adobe.com/xap/1.0/\0'+xmp(f'GCamera:MicroVideo="1" GCamera:MicroVideoOffset="{len(VIDEO)}"').encode()
+        jpeg=b'\xff\xd8\xff\xe1'+struct.pack('>H',len(packet)+2)+packet+b'\xff\xda'+b'fixture\xff\xd9'
+        output=self.root/'video.mp4'
+        self.source.write_bytes(jpeg+VIDEO)
+        _extract_offset(self.source,output)
+        self.assertEqual(output.read_bytes(),VIDEO)
+        for content in (jpeg+b'padding'+VIDEO, jpeg+VIDEO[:-1], jpeg.replace(str(len(VIDEO)).encode(),b'999999')+VIDEO):
+            self.source.write_bytes(content)
+            with self.assertRaises(ValueError): _extract_offset(self.source,output)
+
+    def test_extraction_warnings_and_empty_output_are_errors(self):
+        import subprocess
+        from sortmedia.motion_export import _extract
+        with patch('sortmedia.motion_export.subprocess.run',return_value=subprocess.CompletedProcess([],0,stderr=b'warning')):
+            with self.assertRaisesRegex(ValueError,'failed'): _extract(self.source,self.root/'output')
+        with patch('sortmedia.motion_export.subprocess.run',return_value=subprocess.CompletedProcess([],0,stderr=b'')):
+            with self.assertRaises(ValueError): _extract(self.source,self.root/'output')

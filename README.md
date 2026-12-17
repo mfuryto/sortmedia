@@ -401,8 +401,10 @@ sortmedia --undo
 The first command previews; `--copy` publishes a separate `PXL.MP.mp4`.
 The export directory must already exist. Existing names (including symbolic
 links) cause an error rather than being replaced. Export uses ExifTool's dedicated
-`MotionPhotoVideo` / `EmbeddedVideoFile` binary fields and checks complete MP4
-box framing. Missing video, stale metadata, unsupported layouts, extraction
+`MotionPhotoVideo` / `EmbeddedVideoFile` binary fields, with a bounded JPEG XMP
+length fallback for Pixel MicroVideo and simple two-item Google containers.
+The fallback requires an exact JPEG/video boundary and rejects padding or
+ambiguous layouts. Every export checks complete MP4 box framing. Missing video, stale metadata, unsupported layouts, extraction
 warnings and malformed output fail explicitly. This is a container check,
 not a guarantee of codec playability. No transcoding or FFmpeg runtime dependency
 is introduced. Preview validates extraction in temporary storage without changing
@@ -410,8 +412,7 @@ the library or history. Allow temporary space for the embedded video.
 Applied exports use verified publication and undo history in the current working
 directory's `.sortmedia`. Run `--undo` from that same directory; it removes only
 the unchanged exported file, preserving the original. Export is separate from
-sorting and is not a TOML job option. Device variants not understood by the
-installed ExifTool are rejected.
+sorting and is not a TOML job option. Device variants outside these supported layouts are rejected.
 
 Format references: [Android Motion Photo format](https://developer.android.com/media/platform/motion-photo-format),
 [ExifTool Google tags](https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/Google.pm),

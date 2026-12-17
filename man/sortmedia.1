@@ -378,7 +378,9 @@ than the published 1.0.0 package.
 Use --extract-motion-video PHOTO --destination DIR to preview export of one
 embedded video. Add --copy to write PHOTO_BASENAME.mp4. The directory must
 exist; existing files and symlinks are rejected. Originals are never modified.
-ExifTool must expose a dedicated MotionPhotoVideo or EmbeddedVideoFile field.
+ExifTool dedicated MotionPhotoVideo or EmbeddedVideoFile fields are preferred.
+JPEG Pixel MicroVideo and simple Google two-item containers also support a
+strict XMP-length fallback; padding and ambiguous layouts are rejected.
 Missing video, extraction warnings and malformed MP4 framing fail explicitly.
 Container checks do not certify codec playback. No transcoding is performed.
 .PP
