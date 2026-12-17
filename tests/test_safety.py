@@ -18,7 +18,7 @@ class SafetyTests(unittest.TestCase):
 
             with patch("sortmedia.core.recorded_date", return_value=(datetime(2026, 8, 22), "test")):
                 with self.assertRaisesRegex(ValueError, "Unsafe directory"):
-                    plan_file(media, config)
+                    plan_file(media, config, {})
 
     def test_utc_metadata_remains_timezone_aware(self) -> None:
         parsed = _parse_metadata_date("2026:08:22 12:30:00Z")

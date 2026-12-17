@@ -355,6 +355,44 @@ reading, planning, and applying changes. Preview and completion summaries show
 the affected file count out of the total inspected. Live Photo cleanup likewise
 reports confirmed companions out of every video scanned.
 
+### Android Motion Photos (unreleased)
+
+The development branch recognizes Motion Photo metadata used by Pixel and
+Samsung images: Google `MotionPhoto`/legacy `MicroVideo` indicators, Google
+container semantics and dedicated Samsung/native video tags. It does not infer
+Motion Photo status from a filename or camera make alone. Metadata may remain
+after a video has been stripped, so detection is deliberately conservative and
+reported as `metadata-only`, not proof of a playable embedded video.
+
+Recognized images and their companion groups are excluded from visual duplicate
+matching on both sides: incoming/planned files and existing destination images.
+Exact SHA-256 matching still compares complete file bytes, including the video.
+Perceptual mode reads destination metadata in batches; an unreadable destination
+metadata record stops preflight before changes rather than becoming an unsafe
+visual match. Normal still-image perceptual matching remains available.
+
+Sorting and filename normalization keep an uppercase `MP` ending for recognized
+groups. A custom basename such as `holiday` becomes `holiday_MP`; an existing
+`MP` ending is retained. Sorting collision counters go before the marker, e.g.
+`holiday_2_MP.jpg` or `PXL_2.MP.jpg`, and sidecars keep the same group basename.
+Motion filenames with leading whitespace or path separators are rejected
+before changes. Normalization retains its collision-abort policy. Existing incorrectly named
+archive files are not renamed merely because an incoming exact duplicate is
+skipped; use filename normalization to update such names.
+
+The whole file is copied/moved byte-for-byte and remains undoable. No embedded
+video is extracted, removed, repaired or transcoded; the Apple Live Photo
+leave/trash settings do not edit an embedded Android video. AVIF is not added
+to the supported extension list by this change. Generated JPEG/MP4 fixtures test
+Google container, legacy Pixel and native Samsung SEF metadata with ExifTool;
+playback in every vendor gallery, HEIC device variants and all firmware versions
+are not certified. This source feature is newer than the published v1.0.0 DEB;
+no new package release accompanies it.
+
+Format references: [Android Motion Photo format](https://developer.android.com/media/platform/motion-photo-format),
+[ExifTool Google tags](https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/Google.pm),
+[ExifTool Samsung tags](https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/Samsung.pm).
+
 Set `perceptual_duplicates = true` or pass `--perceptual` to detect visually
 similar images with a difference hash. This is optional and never replaces the
 exact SHA-256 check. Perceptual skipping applies only to images without

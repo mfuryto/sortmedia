@@ -1,5 +1,16 @@
 # Release notes
 
+## Unreleased
+
+- Recognize Pixel/Google and Samsung Motion Photo metadata conservatively,
+  including legacy MicroVideo, container semantics and native Samsung markers.
+- Exclude recognized incoming, planned and destination images/groups from
+  visual duplicate matching; exact SHA-256 matching still uses complete bytes.
+- Preserve/add the MP basename ending through sorting, collision counters and
+  filename normalization, including qualified sidecars and reversible history.
+- Report metadata-only detection without claiming decoded or playable video.
+  Video extraction, AVIF support and a new package release are deferred.
+
 ## 1.0.0 — 2026-12-17
 
 Sortmedia 1.0.0 is the first stable release. The DEB package and SHA-256
