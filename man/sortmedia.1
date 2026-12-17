@@ -1,4 +1,4 @@
-.TH SORTMEDIA 1 "December 2026" "sortmedia 1.0.0" "User Commands"
+.TH SORTMEDIA 1 "December 2026" "sortmedia 1.1.0" "User Commands"
 .SH NAME
 sortmedia \- sort photos and videos by recording date
 .SH SYNOPSIS
@@ -360,7 +360,7 @@ errors. Undo refuses to delete a verified copy if its source changed after an
 integrity failure. These checks add reads and do not lock out arbitrary writes
 by other programs or protect against later storage corruption.
 
-.SH ANDROID MOTION PHOTOS (UNRELEASED)
+.SH ANDROID MOTION PHOTOS
 Development source recognizes Pixel/Google and Samsung Motion Photo metadata,
 including legacy MicroVideo and native Samsung indicators. Metadata can be
 stale: detection is conservative and does not validate playable video.
@@ -371,8 +371,7 @@ remains enabled. Destination metadata failures stop preflight before changes.
 Sorting and normalization preserve or append an uppercase MP basename ending.
 Sorting adds collision counters before MP; sidecars retain the group basename.
 Normalization continues to reject collisions before changes. Sorting does not extract, edit or remove embedded video. Existing Apple leave/trash options do not
-modify embedded Android video. AVIF support is not added. This feature is newer
-than the published 1.0.0 package.
+modify embedded Android video. AVIF support is not added. Motion Photo support is available since version 1.1.0.
 
 .SH MOTION PHOTO VIDEO EXPORT
 Use --extract-motion-video PHOTO --destination DIR to preview export of one

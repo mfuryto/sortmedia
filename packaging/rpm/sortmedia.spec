@@ -1,5 +1,5 @@
 Name:           sortmedia
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Sort photos and videos using recording metadata
 License:        MIT
@@ -37,6 +37,9 @@ install -m 644 README.md %{buildroot}%{_docdir}/sortmedia/
 %{_mandir}/man1/sortmedia.1*
 
 %changelog
+* Thu Dec 17 2026 Mikal Furyto <mfuryto@users.noreply.github.com> - 1.1.0-1
+- Add safe Motion Photo detection, video export and interactive management
+
 * Wed Dec 16 2026 Mikal Furyto <mfuryto@users.noreply.github.com> - 1.0.0-1
 - Prepare verified transfers, recoverable history, companion groups and concurrency protection
 

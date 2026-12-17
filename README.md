@@ -30,7 +30,7 @@ are never overwritten.
 
 ```bash
 # Download the .deb from the latest GitHub release, then:
-sudo apt install ./sortmedia_1.0.0-1_all.deb
+sudo apt install ./sortmedia_1.1.0-1_all.deb
 cd /path/to/your/photos
 sortmedia
 ```
@@ -355,7 +355,7 @@ reading, planning, and applying changes. Preview and completion summaries show
 the affected file count out of the total inspected. Live Photo cleanup likewise
 reports confirmed companions out of every video scanned.
 
-### Android Motion Photos (unreleased)
+### Android Motion Photos (since 1.1.0)
 
 The development branch recognizes Motion Photo metadata used by Pixel and
 Samsung images: Google `MotionPhoto`/legacy `MicroVideo` indicators, Google
@@ -386,8 +386,7 @@ leave/trash settings do not edit an embedded Android video. AVIF is not added
 to the supported extension list by this change. Generated JPEG/MP4 fixtures test
 Google container, legacy Pixel and native Samsung SEF metadata with ExifTool;
 playback in every vendor gallery, HEIC device variants and all firmware versions
-are not certified. This source feature is newer than the published v1.0.0 DEB;
-no new package release accompanies it.
+are not certified. Motion Photo support is included in version 1.1.0.
 
 Start `sortmedia` without arguments for the interactive menu and choose
 **7) Manage Motion Photo videos**. Choose an action:
@@ -639,13 +638,13 @@ their native environments on every push and pull request.
 Install the Debian package:
 
 ```bash
-sudo apt install ./dist/sortmedia_1.0.0-1_all.deb
+sudo apt install ./dist/sortmedia_1.1.0-1_all.deb
 ```
 
 The generic archive installs under `/usr/local` when extracted at the root:
 
 ```bash
-sudo tar -xzf dist/sortmedia-1.0.0-linux-any.tar.gz -C /
+sudo tar -xzf dist/sortmedia-1.1.0-linux-any.tar.gz -C /
 ```
 
 ## Cron
@@ -696,9 +695,9 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 MIT
 
-## Version 1.0.0
+## Version 1.1.0
 
-Download the [1.0.0 release](https://github.com/mfuryto/sortmedia/releases/tag/v1.0.0)
+Download the [1.1.0 release](https://github.com/mfuryto/sortmedia/releases/tag/v1.1.0)
 for the DEB package and `SHA256SUMS`. See [release notes](CHANGELOG.md) and
 [verification evidence and limits](docs/RELEASE_READINESS.md). CI build artifacts
 are validation outputs; published release assets are provided at the release link.
