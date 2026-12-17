@@ -388,3 +388,18 @@ Preview uses temporary storage only. Applied exports use verified publication
 and history under the current directory's .sortmedia. Run --undo from that same
 directory to remove an unchanged export. This is separate from TOML sorting
 jobs; --move is not accepted. Allow temporary space for the video.
+
+.SH MOTION PHOTO MENU
+Start sortmedia without arguments and choose 7, Manage Motion Photo videos.
+Choose Show export plan, Export videos, or Open videos in the default video
+player. A source can be one photo or a folder. Folders support recursive search
+and folder exclusions. Internal .sortmedia directories and symbolic links are
+skipped. Folder exports retain relative subdirectories. Plans check every video
+and destination before publication. Existing outputs and ambiguous names abort.
+.PP
+Type EXPORT to save the plan, or OPEN to launch each selected video separately.
+Saved batches have one undo run under the menu working directory's .sortmedia.
+Original photos are never changed. Opening requires xdg-open, a graphical desktop
+and a video association. Private temporary playback copies remain until system
+cleanup; their location is printed, and they are not recorded as saved exports.
+Allow temporary space for all selected videos even when viewing only the plan.

@@ -89,6 +89,13 @@ class MotionPhotoIntegrationTests(unittest.TestCase):
             self.assertEqual(exported.read_bytes(),expected_video)
             self.assertEqual(first.read_bytes(),originals[first])
             self.assertEqual(undo_run(root/'.export-history')[1],1)
+            from sortmedia.motion_export import prepare_motion_exports, apply_motion_exports
+            with prepare_motion_exports(source,export_dir,root/'.batch-history') as exports:
+                self.assertEqual(len(exports),2)
+                apply_motion_exports(exports,export_dir,root/'.batch-history')
+            self.assertEqual({p.read_bytes() for p in export_dir.iterdir()},
+                             {(root/'red.mp4').read_bytes(),(root/'blue.mp4').read_bytes()})
+            self.assertEqual(undo_run(root/'.batch-history')[1],2)
             config=JobConfig(source,destination,layout='.',filename='renamed',perceptual_duplicates=True)
             preview,applied=Destinations(),Destinations()
             self.assertEqual(run_job(config,root/'.sortmedia',preview),(2,0))
