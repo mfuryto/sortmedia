@@ -19,9 +19,9 @@ files are never overwritten, and recorded operations support hash-verified undo.
 
 - **Photos, videos and RAW:** configurable date-based folders and filenames.
 - **Related files:** RAW/JPEG pairs and XMP, AAE and THM sidecars share a basename.
-- **Apple Live Photos:** keep paired videos, leave them behind or move confirmed
+- **[Apple Live Photos](docs/MAINTENANCE.md#apple-live-photo-policy-during-sorting):** keep paired videos, leave them behind or move confirmed
   companions to recoverable trash.
-- **Pixel and Samsung Motion Photos:** preserve embedded videos and MP names,
+- **[Pixel and Samsung Motion Photos](docs/MOTION_PHOTOS.md):** preserve embedded videos and MP names,
   protect against visual duplicate mistakes, and optionally export or play MP4s.
 - **Duplicates:** exact SHA-256 checks, plus optional visual matching for eligible
   standalone images.
@@ -61,20 +61,6 @@ matching; Python 3.10 also needs Tomli. The DEB installs these dependencies.
 Opening Motion Photo videos requires a graphical player and `xdg-open`.
 For other distributions or a source checkout, see [installation](docs/INSTALLATION.md).
 
-## Motion Photos in 1.2.0
-
-Choose **7) Manage Motion Photo videos** to show an export plan, save separate
-MP4s or open videos in your desktop player. Select one photo or a folder, with
-recursive scanning and folder exclusions. Original photos are always preserved.
-
-Folder reports distinguish ready videos, ordinary photos and problem files.
-Exporting only ready videos requires explicit confirmation. You can choose a
-temporary-storage folder and review old playback copies before cleaning them up.
-
-Pixel 9 Pro XL HDR and Samsung Galaxy A34 5G samples are verified in CI alongside
-generated format fixtures. This does not certify every model or firmware variant.
-See the [Motion Photo manual](docs/MOTION_PHOTOS.md) for commands and supported scope.
-
 ## Documentation
 
 The **[manual index](docs/README.md)** is the starting point for detailed help.
@@ -87,6 +73,7 @@ The **[manual index](docs/README.md)** is the starting point for detailed help.
 | [Media handling](docs/MEDIA_HANDLING.md) | Companion groups, duplicate policies and metadata errors |
 | [Library maintenance](docs/MAINTENANCE.md) | Live Photo cleanup, filename normalization and trash |
 | [Motion Photos](docs/MOTION_PHOTOS.md) | Pixel/Samsung support, export, playback and temporary storage |
+| [History and undo](docs/HISTORY.md) | Browse recorded runs and select undo in the menu (unreleased) |
 | [Safety and recovery](docs/SAFETY_AND_RECOVERY.md) | Preflight, verified transfers, history, undo and interruptions |
 | [Automation and integrations](docs/AUTOMATION.md) | Cron jobs and Plex exclusions |
 

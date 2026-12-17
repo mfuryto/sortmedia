@@ -194,9 +194,9 @@ def export_motion_video(source: Path, destination: Path, state_root: Path, *, ap
             if not apply:
                 return target
             digest = file_sha256(staged)
-            journal = RunJournal(state_root.resolve(), 'copy')
+            journal = RunJournal(state_root.resolve(), 'copy', purpose='motion-photo-export')
             try:
-                journal.perform('copy', staged, target, digest, copy_no_replace)
+                journal.perform('copy', staged, target, digest, copy_no_replace, original_photo=source)
                 journal.finish()
             except BaseException:
                 journal.finish('failed')
@@ -335,12 +335,12 @@ def apply_motion_exports(exports: tuple[MotionExport, ...], destination: Path, s
     if not exports:
         return None
     ensure_space(destination, sum(e.staged.stat().st_size for e in exports))
-    journal = RunJournal(state_root.resolve(), 'copy')
+    journal = RunJournal(state_root.resolve(), 'copy', purpose='motion-photo-export')
     try:
         for export in exports:
             target = destination / export.relative
             target.parent.mkdir(parents=True, exist_ok=True)
-            journal.perform('copy', export.staged, target, export.digest, copy_no_replace)
+            journal.perform('copy', export.staged, target, export.digest, copy_no_replace, original_photo=export.source)
         journal.finish()
     except BaseException:
         try:

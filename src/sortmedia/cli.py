@@ -479,6 +479,7 @@ def interactive_menu(
         print("5) Permanently clean up .sortmedia/trash")
         print("6) Normalize filenames recursively in this library")
         print("7) Manage Motion Photo videos")
+        print("8) Run history and undo")
         print("q) Quit")
         choice = input_fn("Select an option: ").strip().lower()
 
@@ -591,6 +592,10 @@ def interactive_menu(
                 return 1
             print(f"Permanently deleted {deleted} file(s), {format_size(deleted_size)}.")
             return 0
+        if choice == "8":
+            from .history_browser import manage_history
+            manage_history(current, input_fn)
+            continue
         if choice == "7":
             return manage_motion_photos(current, input_fn)
         if choice == "6":

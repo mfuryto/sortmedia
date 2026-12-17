@@ -66,7 +66,7 @@ def _lock(path: Path):
 
 
 class RunJournal:
-    def __init__(self, state_root: Path, operation: str, *, run_id: str | None = None) -> None:
+    def __init__(self, state_root: Path, operation: str, *, run_id: str | None = None, purpose: str | None = None) -> None:
         if run_id is not None and (Path(run_id).name != run_id or run_id in {"", ".", ".."}):
             raise ValueError("Invalid run ID")
         self.state_root = state_root
@@ -84,6 +84,8 @@ class RunJournal:
             "schema_version": 3, "run_id": self.run_id, "started_at": _now(),
             "operation": operation, "status": "running", "entries": [],
         })
+        if purpose is not None:
+            self.data["purpose"] = purpose
         created_identity = None
         try:
             descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -110,13 +112,15 @@ class RunJournal:
     def _save(self) -> None:
         _save_json(self.path, self.data)
 
-    def perform(self, operation: str, source: Path, destination: Path, digest: str, action: Callable) -> None:
+    def perform(self, operation: str, source: Path, destination: Path, digest: str, action: Callable, *, original_photo: Path | None = None) -> None:
         """Persist intent and publication identity before changing file names."""
         entry = {
             "operation": operation, "source": str(source.absolute()),
             "destination": str(destination.absolute()), "sha256": digest,
             "source_identity": _identity(source), "state": "pending",
         }
+        if original_photo is not None:
+            entry["original_photo"] = str(original_photo.absolute())
         entry = self.data.append_entry(entry)
         self._save()
 
@@ -328,7 +332,34 @@ def _reverse_entries(run: dict, path: Path, indices: list[int]) -> int:
     return count
 
 
-def undo_run(state_root: Path, run_id: str = "latest") -> tuple[str, int]:
+def history_fingerprint(run: dict) -> str:
+    """Bind confirmation to the exact journal snapshot displayed in the UI."""
+    return hashlib.sha256(json.dumps(run, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def preview_undo(state_root: Path, run_id: str) -> tuple[str, tuple[dict, ...]]:
+    """Validate the same reverse plan used by undo, without reversing entries."""
+    from .history_browser import history_path, read_history
+    path = history_path(state_root, run_id)
+    with _lock(path):
+        run = read_history(path)
+        try:
+            if run.get("undone_at"):
+                raise ValueError(f"Run has already been undone: {run_id}")
+            directories = {Path(entry[key]).parent for entry in run["entries"]
+                           for key in ("source", "destination", "publication_path", "undo_removal_path") if entry.get(key)}
+            with lock_directories(directories):
+                plan = _plan_reverse(run["entries"], list(range(len(run["entries"]))))
+            actions = tuple(dict(action=action, source=run["entries"][index]["destination"],
+                                 destination=run["entries"][index]["source"] if action == "move" else None)
+                            for index, action in plan)
+            return history_fingerprint(run), actions
+        finally:
+            if isinstance(run, RunState):
+                run.close()
+
+
+def undo_run(state_root: Path, run_id: str = "latest", *, expected_history: str | None = None) -> tuple[str, int]:
     if run_id == "latest":
         runs = list_runs(state_root)
         run = next((item for item in runs if not item.get("undone_at")), None)
@@ -349,6 +380,10 @@ def undo_run(state_root: Path, run_id: str = "latest") -> tuple[str, int]:
         run = read_sqlite(path) if path.suffix == ".sqlite3" else json.loads(path.read_text(encoding="utf-8"))
         if run.get("run_id") != identifier:
             raise ValueError("Run history identifier mismatch")
+        if expected_history is not None and history_fingerprint(run) != expected_history:
+            if isinstance(run, RunState):
+                run.close()
+            raise ValueError("Run history changed after preview; review the run again")
         if run.get("undone_at"):
             raise ValueError(f"Run has already been undone: {identifier}")
         if run.get("schema_version", 1) not in {1, 2, 3} or not isinstance(run.get("entries"), list):

@@ -420,3 +420,22 @@ CLEAN. Cleanup rechecks ownership, recorded hashes and Sortmedia launch leases;
 it excludes staging, symlinks, hard links, edited/unknown files, originals and
 saved exports. Untracked 1.1.0 caches are not automatically removed. These features
 are included in 1.2.0.
+
+.SH RUN HISTORY MENU (UNRELEASED)
+Choose 8, Run history and undo, from the interactive menu in the job/config
+directory owning .sortmedia/history. No config file is required. The paged list
+shows task, recorded time, run status and applied/pending/undone operation counts.
+Select a run number to inspect its recorded source and destination paths.
+Use n/p for pages, b for the list, and u to validate an undo plan.
+.PP
+Type UNDO followed by the exact displayed run ID to confirm that selected run.
+Any other response cancels. Counts refer to operations, not unique media files;
+normalization normally records two moves per file. New video exports include
+the original photo in their display context. Older records are not guessed.
+.PP
+Active or unreadable runs are shown with an explanation. Failed/interrupted
+runs can resume undo after conflicts are resolved; already-undone runs cannot
+be undone again. Journal changes invalidate confirmation. Hash, ownership,
+path and directory-lock checks remain active before and during reversal.
+This menu is newer than the published 1.2.0 DEB. Existing --history and --undo
+commands remain available.
