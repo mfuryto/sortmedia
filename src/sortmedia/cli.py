@@ -133,6 +133,7 @@ More documentation: man sortmedia""",
     result.add_argument("--max-depth", type=int, help="maximum recursive depth; 0 scans only the source directory")
     result.add_argument("--live-photo-videos", choices=("include", "leave", "trash"), help="override Live Photo short-video handling")
     result.add_argument("--filename-date-order", choices=DATE_ORDERS, help="filename dates: ymd (default), or opt in to dmy/mdy year-last dates")
+    result.add_argument("--extract-motion-video", type=Path, metavar="PHOTO", help="export one Motion Photo video; preview unless --copy is supplied; requires --destination")
     result.add_argument("--history", action="store_true", help="show runs recorded in the current directory")
     result.add_argument("--undo", nargs="?", const="latest", metavar="RUN_ID", help="undo the latest or selected run")
     output = result.add_mutually_exclusive_group()
@@ -571,6 +572,17 @@ def _apply_overrides(config: JobConfig, args: argparse.Namespace) -> JobConfig:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     state_root = Path.cwd() / ".sortmedia"
+    if args.extract_motion_video is not None:
+        if args.destination is None or args.operation == "move" or args.config or args.run_local or args.folder or args.history or args.undo:
+            parser().error("--extract-motion-video requires --destination and accepts --preview or --copy, without job/history options")
+        from .motion_export import export_motion_video
+        try:
+            target = export_motion_video(args.extract_motion_video, args.destination, state_root, apply=args.operation == "copy")
+        except (OSError, ValueError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 1
+        print(f"{'Exported' if args.operation == 'copy' else 'Would export'}: {target}")
+        return 0
     if args.history:
         runs = list_runs(state_root)
         if not runs:

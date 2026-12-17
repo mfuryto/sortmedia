@@ -370,7 +370,19 @@ remains enabled. Destination metadata failures stop preflight before changes.
 .PP
 Sorting and normalization preserve or append an uppercase MP basename ending.
 Sorting adds collision counters before MP; sidecars retain the group basename.
-Normalization continues to reject collisions before changes. No embedded video
-is extracted, edited or removed. Existing Apple leave/trash options do not
+Normalization continues to reject collisions before changes. Sorting does not extract, edit or remove embedded video. Existing Apple leave/trash options do not
 modify embedded Android video. AVIF support is not added. This feature is newer
 than the published 1.0.0 package.
+
+.SH MOTION PHOTO VIDEO EXPORT
+Use --extract-motion-video PHOTO --destination DIR to preview export of one
+embedded video. Add --copy to write PHOTO_BASENAME.mp4. The directory must
+exist; existing files and symlinks are rejected. Originals are never modified.
+ExifTool must expose a dedicated MotionPhotoVideo or EmbeddedVideoFile field.
+Missing video, extraction warnings and malformed MP4 framing fail explicitly.
+Container checks do not certify codec playback. No transcoding is performed.
+.PP
+Preview uses temporary storage only. Applied exports use verified publication
+and history under the current directory's .sortmedia. Run --undo from that same
+directory to remove an unchanged export. This is separate from TOML sorting
+jobs; --move is not accepted. Allow temporary space for the video.

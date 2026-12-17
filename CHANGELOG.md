@@ -9,7 +9,10 @@
 - Preserve/add the MP basename ending through sorting, collision counters and
   filename normalization, including qualified sidecars and reversible history.
 - Report metadata-only detection without claiming decoded or playable video.
-  Video extraction, AVIF support and a new package release are deferred.
+- Add explicit single-photo `--extract-motion-video PHOTO --destination DIR`
+  export, preview by default and applied with `--copy`. Preserve originals,
+  validate MP4 framing, reject collisions and journal verified exports for undo.
+  AVIF support and a new package release remain deferred.
 
 ## 1.0.0 — 2026-12-17
 
