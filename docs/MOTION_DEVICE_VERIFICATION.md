@@ -1,4 +1,4 @@
-# Real-device Motion Photo verification (unreleased)
+# Real-device Motion Photo verification (since 1.2.0)
 
 Generated JPEG/MP4 fixtures remain separate from device samples. Public files
 in [NightMean/MotionPhotoSamples](https://github.com/NightMean/MotionPhotoSamples)
@@ -48,4 +48,5 @@ accepts `--temp-directory`. Neither changes the original media files.
 These results cover two specific public device files, alongside generated
 format/failure regressions. They do not certify every Pixel/Samsung model,
 HEIC variant, gallery export, playable codec or desktop player association.
-No new DEB or release accompanies this milestone.
+Version 1.2.0 includes these improvements; release assets remain separate from
+the analysis-only source samples.

@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.2.0 — 2026-12-17
 
 - Verify pinned public Pixel 9 Pro XL HDR and Galaxy A34 5G analysis samples
   without bundling third-party media; record source/video hashes and undo checks.
@@ -11,7 +11,8 @@
 - Allow a temporary-storage folder, preflight conservative extraction capacity,
   recheck publication/playback space, and offer explicit cleanup of registered,
   unchanged playback copies older than seven days. Originals stay untouched.
-- No version bump or new package publication accompanies these source changes.
+- Publish the verified DEB package with SHA-256 checksums and release notes;
+  CI validates an upgrade from the published 1.1.0 package.
 
 ## 1.1.0 — 2026-12-17
 
