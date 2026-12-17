@@ -1,5 +1,7 @@
 # Real-device Motion Photo verification (since 1.2.0)
 
+[Documentation index](README.md) · [Project overview](../README.md)
+
 Generated JPEG/MP4 fixtures remain separate from device samples. Public files
 in [NightMean/MotionPhotoSamples](https://github.com/NightMean/MotionPhotoSamples)
 are explicitly supplied for analysis by the upstream README. No general media
