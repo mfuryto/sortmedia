@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 1.1.0 — 2026-12-17
 
 - Add menu option 7, Manage Motion Photo videos, with export plans, journaled
   exports and desktop video playback for a photo or folder. Respect recursive
@@ -18,7 +18,7 @@
 - Add explicit single-photo `--extract-motion-video PHOTO --destination DIR`
   export, preview by default and applied with `--copy`. Preserve originals,
   validate MP4 framing, reject collisions and journal verified exports for undo.
-  AVIF support and a new package release remain deferred.
+  AVIF support remains deferred.
 
 ## 1.0.0 — 2026-12-17
 

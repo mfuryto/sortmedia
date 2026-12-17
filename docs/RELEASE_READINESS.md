@@ -1,9 +1,23 @@
-# Sortmedia 1.0 verification
+# Sortmedia release verification
 
-Version 1.0.0 is released with a verified DEB package, SHA-256 checksums and
-[release notes](../CHANGELOG.md). The final main commit must pass CI before
-tagging and publication. The 0.4.0 release is retained as the upgrade baseline;
-CI artifacts remain distinct from published release assets.
+Version 1.1.0 adds Motion Photo detection, protected duplicate handling,
+MP naming, optional video export and interactive management. The final main
+commit must pass CI before tagging and publication. CI upgrades the published
+1.0.0 DEB to the candidate version; historical 0.4.0 and 1.0.0 releases remain
+available. CI artifacts remain distinct from published release assets.
+
+The suite now contains 255 tests, including generated JPEG+MP4 Google container,
+legacy Pixel MicroVideo and native Samsung SEF fixtures. They verify exact
+video export bytes, single-file and batch undo, preview/apply parity, metadata
+protection and MP names. Menu tests cover plans, export, default-player launching,
+exclusions, collisions, source changes, cancellation and rollback. Player launches
+are mocked in automated tests: actual desktop associations/playback and all
+camera firmware/HEIC variants are not certified. Opening requires xdg-open and
+a configured graphical desktop video player. Saved originals remain unchanged.
+
+The large-library and journal measurements below were collected for 1.0.0 and
+retain their original version labels. Current CI reruns the library, full-disk,
+package and upgrade checks for the release commit.
 
 ## Evidence and scope
 
@@ -213,8 +227,8 @@ SQLite recovery may write to history when opening a hot rollback journal.
 Large jobs still incur per-operation synchronization and validation costs.
 Benchmark disposable data on intended storage before advertising a scale.
 
-The 1.0.0 version fields and [release notes](../CHANGELOG.md) are
-updated together. CI installs the actually published 0.4.0 DEB and upgrades to
+The 1.1.0 version fields and [release notes](../CHANGELOG.md) are
+updated together. CI installs the actually published 1.0.0 DEB and upgrades to
 the candidate package, checking both reported versions. Supported package and
 prefix installs include these notes and the readiness guide.
 
