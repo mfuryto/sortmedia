@@ -1,9 +1,9 @@
-# Verification before Sortmedia 1.0
+# Sortmedia 1.0 verification
 
-The repository prepares source/package version 1.0.0; it is not published.
-The latest published release remains 0.4.0. CI builds and the prepared release
-notes are validation candidates, not published DEB releases. Publishing the
-1.0.0 tag/assets still requires explicit release authorization.
+Version 1.0.0 is released with a verified DEB package, SHA-256 checksums and
+[release notes](../CHANGELOG.md). The final main commit must pass CI before
+tagging and publication. The 0.4.0 release is retained as the upgrade baseline;
+CI artifacts remain distinct from published release assets.
 
 ## Evidence and scope
 
@@ -213,7 +213,7 @@ SQLite recovery may write to history when opening a hot rollback journal.
 Large jobs still incur per-operation synchronization and validation costs.
 Benchmark disposable data on intended storage before advertising a scale.
 
-The 1.0.0 version fields and [prepared release notes](../CHANGELOG.md) are
+The 1.0.0 version fields and [release notes](../CHANGELOG.md) are
 updated together. CI installs the actually published 0.4.0 DEB and upgrades to
 the candidate package, checking both reported versions. Supported package and
 prefix installs include these notes and the readiness guide.

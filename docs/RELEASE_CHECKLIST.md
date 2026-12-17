@@ -1,7 +1,8 @@
-# Publishing the prepared 1.0.0 candidate
+# Release publication checklist
 
-This is a maintainer checklist, not authorization to publish. Source metadata
-is prepared as 1.0.0 while the published release remains 0.4.0.
+This is the publication procedure used for 1.0.0 and a reference for future
+releases. It does not itself authorize publishing another release. The 0.4.0
+release remains available for upgrade testing.
 
 1. Confirm all checks pass on the exact final `main` commit. Use only `main`
    and `staging`; synchronize their contents after merging the reviewed PR.
@@ -15,14 +16,14 @@ is prepared as 1.0.0 while the published release remains 0.4.0.
 4. Confirm the published 0.4.0 DEB installed and upgraded to 1.0.0 in Debian CI,
    installed `sortmedia --version` reports the candidate version, all package
    formats build, and notes/readiness documentation are included.
-5. Review `CHANGELOG.md` as the release description and the recovery guidance.
+5. Review the relevant `CHANGELOG.md` section as the release description and the recovery guidance.
    Keep personal library/configuration paths and private metadata out of notes
    and artifacts.
 6. Obtain explicit authorization to publish. Until then do not create a release,
    publish a `v1.0.0` tag or upload DEB/release assets.
 7. After authorization, tag the verified commit as `v1.0.0`, build packages from
    that exact tree, generate SHA-256 checksums and publish the approved assets
-   with the prepared release notes. Verify asset version/checksums and download
+   with the approved release notes. Verify asset version/checksums and download
    links after publication.
 8. Update the README's latest-published installation example and the prepared
    status labels in documentation to reflect the actual publication. Preserve

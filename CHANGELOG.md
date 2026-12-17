@@ -1,9 +1,9 @@
 # Release notes
 
-## 1.0.0 — prepared, not published
+## 1.0.0 — 2026-12-17
 
-This is the first stable-release candidate. The latest published release is
-still 0.4.0; no 1.0 tag or packages have been published by this preparation.
+Sortmedia 1.0.0 is the first stable release. The DEB package and SHA-256
+checksums are available in [GitHub Releases](https://github.com/mfuryto/sortmedia/releases/tag/v1.0.0).
 
 ### Safety and predictability
 
