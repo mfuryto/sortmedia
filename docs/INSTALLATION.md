@@ -20,11 +20,11 @@ normal sorting or Motion Photo export.
 ## Install the published DEB
 
 Download the DEB and `SHA256SUMS` from the
-[1.2.0 release](https://github.com/mfuryto/sortmedia/releases/tag/v1.2.0), then run:
+[1.3.0 release](https://github.com/mfuryto/sortmedia/releases/tag/v1.3.0), then run:
 
 ```bash
 sha256sum --check SHA256SUMS
-sudo apt install ./sortmedia_1.2.0-1_all.deb
+sudo apt install ./sortmedia_1.3.0-1_all.deb
 sortmedia --version
 ```
 
@@ -61,11 +61,11 @@ their native environments on every push and pull request.
 Install the Debian package:
 
 ```bash
-sudo apt install ./dist/sortmedia_1.2.0-1_all.deb
+sudo apt install ./dist/sortmedia_1.3.0-1_all.deb
 ```
 
 The generic archive installs under `/usr/local` when extracted at the root:
 
 ```bash
-sudo tar -xzf dist/sortmedia-1.2.0-linux-any.tar.gz -C /
+sudo tar -xzf dist/sortmedia-1.3.0-linux-any.tar.gz -C /
 ```

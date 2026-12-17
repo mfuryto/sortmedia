@@ -1,4 +1,4 @@
-.TH SORTMEDIA 1 "December 2026" "sortmedia 1.2.0" "User Commands"
+.TH SORTMEDIA 1 "December 2026" "sortmedia 1.3.0" "User Commands"
 .SH NAME
 sortmedia \- sort photos and videos by recording date
 .SH SYNOPSIS
@@ -421,7 +421,7 @@ it excludes staging, symlinks, hard links, edited/unknown files, originals and
 saved exports. Untracked 1.1.0 caches are not automatically removed. These features
 are included in 1.2.0.
 
-.SH RUN HISTORY MENU (UNRELEASED)
+.SH RUN HISTORY MENU
 Choose 8, Run history and undo, from the interactive menu in the job/config
 directory owning .sortmedia/history. No config file is required. The paged list
 shows task, recorded time, run status and applied/pending/undone operation counts.
@@ -437,5 +437,5 @@ Active or unreadable runs are shown with an explanation. Failed/interrupted
 runs can resume undo after conflicts are resolved; already-undone runs cannot
 be undone again. Journal changes invalidate confirmation. Hash, ownership,
 path and directory-lock checks remain active before and during reversal.
-This menu is newer than the published 1.2.0 DEB. Existing --history and --undo
+This menu is available since 1.3.0. Existing --history and --undo
 commands remain available.
