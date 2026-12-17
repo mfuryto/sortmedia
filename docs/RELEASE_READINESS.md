@@ -1,5 +1,7 @@
 # Sortmedia release verification
 
+[Documentation index](README.md) · [Project overview](../README.md)
+
 Version 1.2.0 hardens Motion Photo export, adds per-file folder reports and
 explicit valid-only confirmations, and manages temporary storage with capacity
 checks and conservative playback cleanup. Original photos remain intact.

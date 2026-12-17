@@ -1,5 +1,7 @@
 # Release publication checklist
 
+[Documentation index](README.md) · [Project overview](../README.md)
+
 This is the publication procedure for 1.2.0 and a reference for future
 releases. It does not itself authorize publishing another release. Historical
 releases remain available; the published 1.1.0 DEB is the upgrade baseline.
